@@ -7,6 +7,7 @@
         "create index if not exists ix_fct_preco_diario_mes on {{ this }} (mes_coleta)",
         "create index if not exists ix_fct_preco_diario_data on {{ this }} (data_coleta)",
         "create index if not exists ix_fct_preco_diario_posto_produto on {{ this }} (cnpj, produto, data_coleta)",
+        "{{ anp_repair_fct_posto_sk() }}",
         "analyze {{ this }}"
     ]
 ) }}
@@ -15,6 +16,8 @@
 -- com mais de um preço publicado) viram média + mín + máx + qt_precos. Preços suspeitos ficam, marcados
 -- (fl_preco_suspeito): os marts de serving os deixam fora das médias.
 -- Incremental: reconstrói os meses inteiros que a silver recarregou desde a última carga (mesma unidade da silver).
+-- A dim_posto é refeita inteira e dado novo pode remodelar versões antigas: o post_hook anp_repair_fct_posto_sk
+-- reaponta, na fato INTEIRA, as linhas cuja versão sumiu ou não cobre mais o dia (_posto_sk_repaired_at).
 
 with silver as (
     select cnpj, produto, data_coleta, mes_coleta, valor_venda, valor_compra, fl_preco_suspeito,
@@ -65,7 +68,8 @@ select
     d.fl_preco_suspeito,
     d._source_kind,
     d._ingested_at,
-    now()                                           as _dbt_loaded_at
+    now()                                           as _dbt_loaded_at,
+    null::timestamptz                               as _posto_sk_repaired_at   -- set by the post_hook re-key
 from dia d
 left join {{ ref('dim_posto') }} p                  -- left: um dia sem versão vira posto_sk NULL e o teste acusa
        on p.cnpj = d.cnpj

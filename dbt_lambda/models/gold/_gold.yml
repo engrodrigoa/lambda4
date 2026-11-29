@@ -61,19 +61,21 @@ models:
     description: >
       Fato de preço: posto x produto x dia de coleta. Conflitos da silver viram média/mín/máx + qt_precos; preços
       suspeitos ficam marcados (fl_preco_suspeito) e saem dos marts. posto_sk = versão do posto vigente no dia.
-      Incremental por mes_coleta (os meses que a silver recarregou).
+      Incremental por mes_coleta (os meses que a silver recarregou); o post_hook reaponta na fato inteira o posto_sk
+      das versões que a dim_posto remodelou.
     data_tests:
       - dbt_utils.unique_combination_of_columns:
           arguments:
             combination_of_columns: [cnpj, produto, data_coleta]
     columns:
       - name: posto_sk
+        description: >
+          Versão do posto vigente no dia. Existência E vigência conferidas por assert_gold_fato_posto_vigente
+          (substitui o relationships, que não via chave existente apontando para a versão errada).
         data_tests:
           - not_null
-          - relationships:
-              arguments:
-                to: ref('dim_posto')
-                field: posto_sk
+      - name: _posto_sk_repaired_at
+        description: "Quando o post_hook reapontou o posto_sk (versão da dim_posto remodelada por dado novo); NULL = chave da carga."
       - name: produto
         data_tests:
           - not_null
