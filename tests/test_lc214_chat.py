@@ -99,3 +99,9 @@ def test_the_gate_does_not_wait_when_told_not_to():
     t.join()
     with gate.hold("warm", max_wait_s=0) as waited:
         assert waited == 0
+
+
+def test_history_markdown_lists_the_classifications():
+    md = logic.history_markdown([{"question": "q?", "answer": "a.", "outcome": "answered", "trace_id": "t1",
+                                  "classes": {"codes": ["410002", "410026"]}}])
+    assert "Classificações (cClassTrib) nesses dispositivos: 410002, 410026" in md

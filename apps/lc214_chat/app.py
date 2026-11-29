@@ -47,7 +47,8 @@ from pipelines.commons.ai.embeddings import MODEL_NAME, encode_query, load_model
 from pipelines.lc214 import lc06_generate as gen  # noqa: E402
 from pipelines.lc214 import retriever as rt  # noqa: E402
 from pipelines.lc214 import trace as tr  # noqa: E402
-from pipelines.lc214.router import Index  # noqa: E402
+from pipelines.lc214.router import Index, route  # noqa: E402
+from pipelines.rtc import panel  # noqa: E402
 
 st.set_page_config(page_title="LC 214 · conversa com a lei · Lambda4", page_icon="⚖️", layout="wide")
 st.markdown("""
@@ -163,6 +164,27 @@ def provision_text(pid: str) -> str:
         conn.close()
 
 
+@st.cache_data(ttl=600)
+def rtc_bridge() -> list[dict]:
+    """The current cClassTrib with an LC 214 provision behind them (ADR 0010, level 1); [] if the RTC is not there."""
+    conn = connect()
+    try:
+        with conn.cursor() as cur:
+            return panel.bridge_rows(cur)
+    finally:
+        conn.close()
+
+
+def rtc_classes(cited: list[str]) -> dict:
+    try:
+        items = panel.panel(cited, rtc_bridge()) if cited else []
+    except Exception as exc:  # noqa: BLE001 - the panel is an extra: never break an answer (errors are not cached)
+        print(f"lc214-chat: rtc panel unavailable: {type(exc).__name__}: {exc}", file=sys.stderr)
+        items = []
+    return {"lines": [panel.item_markdown(i) for i in items], "codes": [i.cclasstrib for i in items],
+            "rtc_sha": next((i.rtc_sha for i in items if i.rtc_sha), None)}
+
+
 def ask(question: str, turn: int, show_context: bool, on_wait=None) -> dict:
     model = embedding_model()
     client = logic.GatedLLM(llm(), llm_gate(), "outra pergunta", on_wait, max_wait_s=gen.TIMEOUT_S + 60)
@@ -174,12 +196,16 @@ def ask(question: str, turn: int, show_context: bool, on_wait=None) -> dict:
             a = gen.answer(question, store, lambda q: encode_query(model, q), client, index=Index(store.ids()),
                            app="lc214_chat", trace={"session_id": st.session_state.session_id, "turn": turn})
             context = rt.retrieve(question, store, lambda q: encode_query(model, q)).context() if show_context else None
+            citations = logic.cited(a.counted) if a.answerable else []
+            # what the reader verifies: the cited provisions, or the looked-up ones (sql route: no LLM, no citations)
+            shown = [c["id"] for c in citations] or (route(question, Index(store.ids())).anchors
+                                                     if a.route == "sql" else [])
     finally:
         conn.close()
     trace_id = last_trace_id(st.session_state.session_id, turn)
     return {
         "question": question, "answer": a.answer, "outcome": logic.outcome_of(a.route, a.answerable, a.refusal),
-        "refusal": a.refusal, "route": a.route, "citations": logic.cited(a.counted) if a.answerable else [],
+        "refusal": a.refusal, "route": a.route, "citations": citations, "classes": rtc_classes(shown),
         "dropped": logic.dropped(a.counted), "blocks": a.blocks, "model_said": a.reply_answer,
         "timing": logic.Timing(None, a.load_s, a.prompt_eval_s, a.eval_s, round(time.monotonic() - t0, 1),
                                a.queue_s),
@@ -249,6 +275,15 @@ def render(t: dict, i: int) -> None:
         with st.expander(f"Fundamentos ({len(t['citations'])}) — confira no texto da lei"):
             for c in t["citations"]:
                 st.markdown(provision_text(c["id"]))
+    classes = t.get("classes") or {}
+    if classes.get("lines"):
+        with st.expander(f"Classificações tributárias (cClassTrib) que se apoiam nestes dispositivos "
+                         f"({len(classes['lines'])})"):
+            st.caption("Tabela oficial da Receita (cClassTrib"
+                       + (f", versão {classes['rtc_sha'][:12]}" if classes.get("rtc_sha") else "")
+                       + ") lida pela ponte RTC → LC 214, por SQL: não faz parte da resposta do modelo.")
+            for line in classes["lines"]:
+                st.markdown(line)
     if t["dropped"]:
         st.caption("Citações descartadas pela barreira: " + "; ".join(t["dropped"]))
     if t.get("context"):
