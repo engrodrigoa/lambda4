@@ -74,10 +74,31 @@ qwen3.5:35b 352 s — above Ollama's default 5-minute load timeout for the 22 GB
 + On the dev subset, 8 of 9 answerable phrasings are answered with a valid citation and 6 of 9 cite the expected
   provision (qwen2.5:3b on the same retriever: 3 answered, 3 cite it), 0 invented. Not the same measure as the
   datalabs "2 of 9" (that one also had a human read the text): the texts were not re-read here, which is exactly the
-  faithfulness gap of the review (R4). The full golden run (60 phrasings, ~3 h) is the confirmation.
+  faithfulness gap of the review (R4). The full golden run (60 phrasings) confirmed it: see below.
 + The retrieval floor rises (formal success@k 0.72): a regression now has more room to show.
 − Answers take ~2-3 min on CPU (prompt ~3k tokens at ~25 tok/s); the chat says so. A cold model load takes ~4 min
   from the USB disk: keep the chosen model on the SSD or a long `OLLAMA_KEEP_ALIVE` if the chat is used often.
 − A full re-embedding takes ~15 min instead of 2 (only on a model change or a parser/chunker change of many chunks).
 − The dev subset is small (11 phrasings, 1 case ≈ 9-25 pp): the model ranking is a direction, not a measurement;
   growing the golden set (datalabs backlog item 14) is what turns it into one.
+
+## Confirmation: the full golden run (2026-11-29)
+
+DAG `lc214_rag`, `golden_scope=full` (run `manual__2026-11-29T01:46:56.827980+00:00`): every generated phrasing of the
+golden set through the chosen pair, no gate (the baseline is the dev subset's). Report in the lake,
+`silver/lc214/688c11ab8f25/answers/668306c7e54a.json`; metrics in `audit.task_run` (`generate_answers`).
+
+| group | n | refusal accuracy | answerable answered | false answers | citation recall | recall when the expected provision was in context | citation validity |
+|---|---|---|---|---|---|---|---|
+| fiscal | 35 (33 answerable, 2 abstain) | 0.857 (30/35) | 28 of 33 (5 false refusals) | **0** | 0.697 | 0.885 | 0.965 |
+| formal | 25 (all answerable) | 0.960 (24/25) | 24 of 25 (1 false refusal) | **0** | 0.920 | 0.958 | 0.994 |
+
+- The dev subset was not optimistic: fiscal refusal accuracy is the same (0.857), and citation recall is higher on the
+  full set (fiscal 0.60 → 0.70, formal 0.75 → 0.92). Both abstain cases were refused; nothing invented in 60 answers.
+- Invalid citations (fiscal 3.5%, formal 0.6%) are provisions the context did not show; barrier 3 drops them from what
+  is shown, which is why validity is measured and not gated.
+- What is left is the fiscal vocabulary gap on the retrieval side: when the expected provision reaches the context,
+  the model cites it 88% of the time; the 5 fiscal false refusals are the next thing to study (a fiscal → legal glossary in retrieval is item 12 of the
+  datalabs review backlog).
+- Cost: 2 h 55 min, 60 LLM calls, 176k prompt tokens (~2.9k per answer at ~25 tok/s) and 18k answer tokens; p50 per
+  answer 172 s (fiscal) / 181 s (formal), max 333 s; 1.57 LLM tokens per word.
