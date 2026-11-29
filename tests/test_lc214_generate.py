@@ -715,7 +715,8 @@ def test_once_skips_answers_already_generated_for_the_fingerprint(step_env, tmp_
 
 
 def test_the_lc214_model_is_its_own_setting():
-    assert gen.GEN_MODEL == "qwen2.5:3b" and gen.OllamaClient().model == "qwen2.5:3b"
+    # lambda4 ADR 0008: gemma4:26b-a4b-it-qat, chosen on this CPU (datalabs: qwen2.5:3b)
+    assert gen.GEN_MODEL == "gemma4:26b-a4b-it-qat" and gen.OllamaClient().model == gen.GEN_MODEL
     assert (gen.VARIANT, gen.DECISION) == ("answer_default", "model_text")
 
 
