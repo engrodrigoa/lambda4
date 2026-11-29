@@ -78,6 +78,8 @@ def history_markdown(turns: list[dict]) -> str:
         lines += [f"## {i}. {t['question']}", "", t["answer"], ""]
         if t.get("citations"):
             lines.append("Fundamentos: " + "; ".join(c["label"] for c in t["citations"]))
+        if (t.get("classes") or {}).get("codes"):
+            lines.append("Classificações (cClassTrib) nesses dispositivos: " + ", ".join(t["classes"]["codes"]))
         lines += [f"_trace {t.get('trace_id')} · {OUTCOME_LABEL.get(t.get('outcome'), (t.get('outcome'),))[0]}_", ""]
     return "\n".join(lines)
 
