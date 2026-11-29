@@ -37,7 +37,7 @@ COLUMNS = ("trace_id", "started_at", "app", "session_id", "turn", "case_id", "ph
            "anchors", "context_art_ids", "hit_chunk_ids", "top1_distance", "context_tokens", "model", "model_digest",
            "variant", "num_ctx", "prompt_tokens", "completion_tokens", "retrieval_ms", "load_ms", "prompt_eval_ms",
            "eval_ms", "total_ms", "answerable", "outcome", "refusal_reason", "citations", "answer", "fingerprint",
-           "llm_call_id", "run_id", "task_id", "error")
+           "llm_call_id", "run_id", "task_id", "error", "queue_ms")
 
 
 def recording_enabled() -> bool:
@@ -95,6 +95,7 @@ def row_from_answer(a, *, trace_id: str, started_at: datetime, app: str, retriev
                       for c in a.counted] if a.llm_called or a.route == "sql" else [],
         "answer": a.answer, "fingerprint": fingerprint, "llm_call_id": llm_call_id,
         "run_id": step.run_id, "task_id": step.step, "error": error,
+        "queue_ms": _ms(getattr(a, "queue_s", None)),
     }
 
 

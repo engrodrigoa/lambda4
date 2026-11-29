@@ -197,6 +197,8 @@ CREATE TABLE IF NOT EXISTS ai.lc214_trace (
 CREATE INDEX IF NOT EXISTS ix_lc214_trace_started ON ai.lc214_trace (started_at);
 CREATE INDEX IF NOT EXISTS ix_lc214_trace_app ON ai.lc214_trace (app, started_at);
 CREATE INDEX IF NOT EXISTS ix_lc214_trace_session ON ai.lc214_trace (session_id, turn) WHERE session_id IS NOT NULL;
+-- chat: seconds waited for another question to free the model (one at a time), not part of the LLM latency
+ALTER TABLE ai.lc214_trace ADD COLUMN IF NOT EXISTS queue_ms integer;
 
 -- ---------------------------------------------------------------------------------------------------------------
 -- read access: Grafana (grafana_ro) and DBeaver (dbeaver_ro); the chat app writes as the pipeline owner (peer auth)

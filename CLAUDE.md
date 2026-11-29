@@ -141,7 +141,9 @@ Regra de acesso: sempre usar o IP/nome Tailscale, nunca o IP da LAN.
   `--write-baseline` in the same change; `baseline_ratchet.py` refuses a lowered baseline without PR label
   `baseline-lowered`. Golden set `law_version` 688c11ab8f25 (review log in the YAML).
 - One trace per answer `ai.lc214_trace` (golden run, CLI `python -m pipelines.lc214.lc06_generate "pergunta"`, chat);
-  `python -m pipelines.lc214.trace --last 10`. Chat: `apps/lc214_chat` (service `lc214-chat`, 127.0.0.1:8502, on demand).
+  `python -m pipelines.lc214.trace --last 10`. Chat: `apps/lc214_chat` (service `lc214-chat`, 127.0.0.1:8502, on demand); one question at a time through a
+  process-wide gate (visible queue, `ai.lc214_trace.queue_ms`), warms the LLM on open, keep_alive 30 min, timeout
+  (`LLMTimeout`) told apart from Ollama down.
 - Grafana: `LC 214 · Saúde do RAG` (lambda4-lc214-health), `LC 214 · Qualidade do RAG` (lambda4-lc214-quality).
   Alerts `LC214RagStale`, `LC214GateFailed` (Prometheus rules).
 - CI gate (ADR 0009): `.github/workflows/lc214-gate.yml` (`unit` hosted; `gate` self-hosted on lambdaserver, off until

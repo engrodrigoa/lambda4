@@ -43,6 +43,14 @@ def test_a_row_explains_the_answer():
     assert (row["retrieval_ms"], row["prompt_eval_ms"], row["eval_ms"], row["total_ms"]) == (30, 30000, 9500, 41000)
     assert row["citations"] == [{"text": "art. 6, § 2º", "ids": ["lc214-2025:art-6:par-2"], "status": "valid"}]
     assert (row["model"], row["prompt_tokens"], row["answerable"]) == ("m", 1200, True)
+    assert row["queue_ms"] is None                                  # no gate: nothing waited
+
+
+def test_the_chat_queue_wait_is_recorded():
+    a = _answered()
+    a.queue_s = 12.345
+    row = tr.row_from_answer(a, trace_id="t3", started_at=tr.now(), app="lc214_chat", retrieval_s=0.01, total_s=60.0)
+    assert row["queue_ms"] == 12345
 
 
 def test_no_llm_no_model_fields():
