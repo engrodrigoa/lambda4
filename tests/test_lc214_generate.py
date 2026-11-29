@@ -339,15 +339,17 @@ class FakeRequests:
     class Timeout(Exception):
         pass
 
-    def __init__(self, tags=None, down=False, capabilities=None):
-        self.tags, self.down, self.sent = tags or [], down, []
+    def __init__(self, tags=None, down=False, capabilities=None, slow=False, ps=None):
+        self.tags, self.down, self.slow, self.ps, self.sent = tags or [], down, slow, ps or [], []
         self.capabilities = capabilities if capabilities is not None else ["completion"]
 
     def request(self, method, url, timeout, **kw):
         self.sent.append((method, url, kw))
         if self.down:
             raise self.ConnectionError("refused")
-        body = ({"models": self.tags} if url.endswith("/api/tags")
+        if self.slow and url.endswith("/api/generate"):
+            raise self.Timeout("read timed out")
+        body = ({"models": self.tags} if url.endswith("/api/tags") else {"models": self.ps} if url.endswith("/api/ps")
                 else {"capabilities": self.capabilities} if url.endswith("/api/show") else REPLIES["grounded"])
         return type("R", (), {"raise_for_status": lambda self: None, "json": lambda self: body})()
 
@@ -369,6 +371,39 @@ def test_a_missing_model_fails_and_a_missing_ollama_is_named():
     assert exc.value.event == "lc214_gen_model_missing"
     with pytest.raises(gen.LLMUnavailable):
         _client(down=True).digest()
+
+
+def test_the_wait_of_a_gated_client_is_kept_apart_from_the_latency():
+    class Gated(FakeLLM):
+        def generate(self, system, prompt, schema, options):
+            return {**super().generate(system, prompt, schema, options), "queue_s": 3.0}
+
+    a = gen.answer("remessa para filial incide?", FakeStore(), encode, Gated())
+    assert a.answerable and a.queue_s == 3.0 and 0 <= a.latency_s < 3.0
+    assert _answer()[0].queue_s is None
+
+
+def test_a_busy_ollama_is_told_apart_from_a_missing_one():
+    with pytest.raises(gen.LLMTimeout) as exc:
+        _client(slow=True).generate("sys", "prompt", gen.SCHEMA, gen.llm_options())
+    assert exc.value.event == "lc214_gen_llm_timeout" and exc.value.fields["timeout_s"] == gen.TIMEOUT_S
+    assert isinstance(exc.value, gen.LLMUnavailable)             # the pipelines keep handling it as before
+    with pytest.raises(gen.LLMUnavailable) as down:
+        _client(down=True).generate("sys", "prompt", gen.SCHEMA, gen.llm_options())
+    assert not isinstance(down.value, gen.LLMTimeout) and "systemctl start ollama" in str(down.value)
+
+
+def test_loaded_and_warm(monkeypatch):
+    assert _client(ps=[{"name": "llama3.2:1b"}]).loaded() is True
+    assert _client(ps=[{"name": "qwen2.5:3b"}]).loaded() is False
+    monkeypatch.setenv("LC214_GEN_KEEP_ALIVE", "30m")
+    c = _client()
+    c.warm()
+    method, url, kw = c.requests.sent[-1]
+    assert method == "POST" and "prompt" not in kw["json"] and kw["json"]["keep_alive"] == "30m"   # load only
+    assert kw["json"]["options"] == gen.llm_options()            # same num_ctx as an answer, or Ollama reloads
+    c.generate("sys", "prompt", gen.SCHEMA, gen.llm_options())
+    assert c.requests.sent[-1][2]["json"]["keep_alive"] == "30m"
 
 
 def test_the_request_asks_for_json_schema_output():

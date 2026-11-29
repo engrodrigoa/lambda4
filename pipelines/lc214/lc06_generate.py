@@ -249,12 +249,22 @@ class LLMUnavailable(GenError):
     pass
 
 
+class LLMTimeout(LLMUnavailable):
+    """Ollama is up but did not answer in time: busy (one request at a time) or still loading the model. A subclass of
+    LLMUnavailable, so the pipelines keep treating it as before; the chat tells the reader what actually happened."""
+
+
 # --------------------------------------------------------------------------- the LLM
 class LLM(Protocol):
     model: str
 
     def digest(self) -> str: ...
     def generate(self, system: str, prompt: str, schema: dict, options: dict) -> dict: ...
+
+
+def keep_alive() -> str:
+    """How long Ollama keeps the model in memory after a call (read per call: the chat raises it before its first)."""
+    return os.getenv("LC214_GEN_KEEP_ALIVE", "10m")
 
 
 class OllamaClient:
@@ -270,17 +280,38 @@ class OllamaClient:
 
     def _call(self, method: str, path_or_url: str, **kw):
         url = path_or_url if path_or_url.startswith("http") else self.base + path_or_url
+        timeout = kw.pop("timeout", 10)
         try:
-            resp = self.requests.request(method, url, timeout=kw.pop("timeout", 10), **kw)
-        except (self.requests.ConnectionError, self.requests.Timeout) as exc:
-            cause = type(exc).__name__
-            raise LLMUnavailable("lc214_gen_llm_unavailable", f"Ollama not reachable at {self.base} ({cause}): "
-                                 "sudo systemctl start ollama") from None
+            resp = self.requests.request(method, url, timeout=timeout, **kw)
+        except self.requests.ConnectionError as exc:       # refused / DNS / ConnectTimeout (it is both): down
+            raise LLMUnavailable("lc214_gen_llm_unavailable", f"Ollama not reachable at {self.base} "
+                                 f"({type(exc).__name__}): sudo systemctl start ollama") from None
+        except self.requests.Timeout as exc:               # ReadTimeout: connected, no reply in time
+            raise LLMTimeout("lc214_gen_llm_timeout", f"Ollama at {self.base} did not reply within {timeout}s "
+                             f"({type(exc).__name__}): it is up but busy (OLLAMA_NUM_PARALLEL=1, another request may "
+                             "be ahead in its queue) or still loading the model; LC214_GEN_TIMEOUT_S raises the "
+                             "limit", timeout_s=timeout) from None
         resp.raise_for_status()
         return resp.json()
 
+    def _names(self) -> set[str]:
+        return {self.model, self.model if ":" in self.model else f"{self.model}:latest"}
+
+    def loaded(self) -> bool:
+        """Whether the model is in memory now (/api/ps): the next call pays no load (minutes on this CPU)."""
+        names = self._names()
+        return any(m.get("name") in names or m.get("model") in names
+                   for m in self._call("GET", "/api/ps").get("models") or [])
+
+    def warm(self) -> dict:
+        """Load the model without generating (no prompt): the next question pays no load. Sent with the answer's
+        options: Ollama reloads a model whose num_ctx differs (seen 2026-11-29: a warm at the default 4096 was thrown
+        away by the first question at 6144)."""
+        return self._call("POST", self.url, timeout=self.timeout, json={"model": self.model, "options": llm_options(),
+                                                                        "keep_alive": keep_alive()})
+
     def digest(self) -> str:
-        names = {self.model, self.model if ":" in self.model else f"{self.model}:latest"}
+        names = self._names()
         for m in self._call("GET", "/api/tags").get("models") or []:
             if m.get("name") in names or m.get("model") in names:
                 self.model_digest = str(m.get("digest", ""))[:12]
@@ -302,7 +333,7 @@ class OllamaClient:
 
     def generate(self, system, prompt, schema, options):
         body = {"model": self.model, "system": system, "prompt": prompt, "format": schema, "options": options,
-                "stream": False, "keep_alive": os.getenv("LC214_GEN_KEEP_ALIVE", "10m")}
+                "stream": False, "keep_alive": keep_alive()}
         think = self.think()
         if think is not None:
             body["think"] = think
@@ -402,6 +433,8 @@ class Answer:
     load_s: float | None = None                              # Ollama's split of the latency (ns -> s): where the
     prompt_eval_s: float | None = None                       # time goes; on CPU the prompt dominates
     eval_s: float | None = None
+    queue_s: float | None = None                             # waited for the model before the call (the chat's
+                                                             # one-question-at-a-time gate); not part of latency_s
 
     @property
     def valid_ids(self) -> list[str]:
@@ -537,7 +570,8 @@ def _answer(question: str, store: rt.Store, encode: Callable[[str], list[float]]
     options = llm_options()
     t0 = time.monotonic()
     resp = llm.generate(spec.system, prompt, spec.schema, options)
-    a.latency_s = round(time.monotonic() - t0, 2)
+    a.queue_s = resp.get("queue_s")                            # set by a gated client (the chat), else None
+    a.latency_s = round(max(0.0, time.monotonic() - t0 - (a.queue_s or 0)), 2)
     # usage per call (ADR 0018): best-effort, never fails the answer; the prompt is kept as a hash, not as text.
     # Recorded after the decision, with its outcome: tokens that became an answer vs tokens spent on a refusal.
     usage = from_ollama(resp, app=USAGE_APP, model=llm.model, prompt=prompt, system=spec.system,

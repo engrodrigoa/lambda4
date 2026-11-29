@@ -12,13 +12,23 @@ Each question is answered on its own (the router reads citations per question; a
 without the article is routed to `clarify`, never guessed from the previous turn). The history is shown, not sent.
 Every answer writes one ai.lc214_trace row (app lc214_chat, session_id, turn) and one ai.llm_call row; 👍/👎 is
 stored on the trace and shows up in Grafana 'LC 214 · Qualidade do RAG' (candidates for the golden set).
+
+The local model on this CPU (ADR 0008) takes minutes to load and answers one request at a time, so the page:
+- loads the embedding model in the background when the process serves its first page, and warms the LLM when a
+  conversation opens and it is not in memory (LC214_CHAT_PREWARM=0 turns that off), and keeps it
+  loaded 30 min after each call (LC214_GEN_KEEP_ALIVE; the pipelines keep their 10 min);
+- sends one question at a time through a process-wide gate (logic.Gate): a second question waits in a visible
+  queue, its HTTP timeout starts when the model is free, and the wait is recorded (ai.lc214_trace.queue_ms);
+- tells "Ollama is down" apart from "Ollama did not reply in time" (gen.LLMTimeout).
 """
 from __future__ import annotations
 
 import os
 import sys
+import threading
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import streamlit as st
@@ -29,6 +39,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 os.environ.setdefault("HF_HOME", "/mnt/datalake/models/hf")
 os.environ.setdefault("HF_HUB_OFFLINE", "1")
 os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
+os.environ.setdefault("LC214_GEN_KEEP_ALIVE", "30m")      # a reader asks again within minutes; a reload costs ~4 min
 
 import logic  # noqa: E402
 
@@ -47,6 +58,7 @@ st.markdown("""
             border: 1px solid currentColor; }
 </style>""", unsafe_allow_html=True)
 
+WARMING = "carga do modelo (pré-aquecimento)"
 EXAMPLES = [
     "Quais operações com bens imóveis estão sujeitas ao IBS e à CBS?",
     "o art. 6º se aplica a transferência entre filiais?",
@@ -56,9 +68,19 @@ EXAMPLES = [
 
 
 # --------------------------------------------------------------------------- resources (once per process)
-@st.cache_resource(show_spinner="Carregando o modelo de embedding…")
+@st.cache_resource
+def _embedding_future():
+    """bge-m3 loads from the USB disk in ~1.5 min: start it when the process serves its first page, not when the first
+    question arrives (plain function in a worker thread: no Streamlit call off the script thread)."""
+    return ThreadPoolExecutor(max_workers=1, thread_name_prefix="lc214-chat-embed").submit(load_model)
+
+
 def embedding_model():
-    return load_model()
+    future = _embedding_future()
+    if not future.done():
+        with st.spinner("Carregando o modelo de embedding…"):
+            return future.result()
+    return future.result()
 
 
 @st.cache_resource
@@ -66,6 +88,45 @@ def llm():
     client = gen.OllamaClient()
     client.digest()
     return client
+
+
+@st.cache_resource
+def llm_gate() -> logic.Gate:
+    return logic.Gate()
+
+
+def warm_in_background() -> None:
+    """Load the model while the reader types (once per new conversation, only when it is not in memory and nothing
+    else holds it): the first question then pays no load. Best-effort: a failure here shows up on the first question."""
+    if os.getenv("LC214_CHAT_PREWARM", "1").strip().lower() in ("0", "false", "no", "off"):
+        return
+    try:
+        client, gate = llm(), llm_gate()
+        if gate.busy() or client.loaded():
+            return
+    except Exception:  # noqa: BLE001 - Ollama down: the sidebar and the first question say so
+        return
+
+    def run() -> None:
+        try:
+            with gate.hold(WARMING, max_wait_s=0):
+                client.warm()
+        except Exception:  # noqa: BLE001 - busy (another session warms it) or down
+            pass
+
+    threading.Thread(target=run, name="lc214-chat-warm", daemon=True).start()
+
+
+def model_status() -> str:
+    """One line for the sidebar: whether the next question pays the model load."""
+    busy = llm_gate().busy()
+    if busy:
+        return f"⏳ ocupado: {busy[0]} (há {busy[1]:.0f}s)"
+    try:
+        return "🟢 na memória: a próxima pergunta não espera carga" if llm().loaded() else \
+            "⚪ fora da memória: a 1ª pergunta carrega o modelo (~4 min)"
+    except gen.GenError as exc:
+        return f"🔴 Ollama indisponível: {exc}"
 
 
 def connect():
@@ -97,13 +158,14 @@ def provision_text(pid: str) -> str:
         with conn.cursor() as cur:
             cur.execute("SELECT rotulo, texto, status FROM ai.lc214_dispositivo WHERE dispositivo_id = %s", (pid,))
             row = cur.fetchone()
-        return f"**{row[0]}** ({row[2]}) — {row[1]}" if row else "(dispositivo não encontrado)"
+        return f"**{row[0]}** ({row[2]}) — {logic.md_escape(row[1])}" if row else "(dispositivo não encontrado)"
     finally:
         conn.close()
 
 
-def ask(question: str, turn: int, show_context: bool) -> dict:
-    model, client = embedding_model(), llm()
+def ask(question: str, turn: int, show_context: bool, on_wait=None) -> dict:
+    model = embedding_model()
+    client = logic.GatedLLM(llm(), llm_gate(), "outra pergunta", on_wait, max_wait_s=gen.TIMEOUT_S + 60)
     conn = connect()
     t0 = time.monotonic()
     try:
@@ -119,7 +181,8 @@ def ask(question: str, turn: int, show_context: bool) -> dict:
         "question": question, "answer": a.answer, "outcome": logic.outcome_of(a.route, a.answerable, a.refusal),
         "refusal": a.refusal, "route": a.route, "citations": logic.cited(a.counted) if a.answerable else [],
         "dropped": logic.dropped(a.counted), "blocks": a.blocks, "model_said": a.reply_answer,
-        "timing": logic.Timing(None, a.load_s, a.prompt_eval_s, a.eval_s, round(time.monotonic() - t0, 1)),
+        "timing": logic.Timing(None, a.load_s, a.prompt_eval_s, a.eval_s, round(time.monotonic() - t0, 1),
+                               a.queue_s),
         "tokens": (a.prompt_eval_count, a.eval_count), "trace_id": trace_id, "context": context,
     }
 
@@ -140,6 +203,8 @@ def last_trace_id(session_id: str, turn: int) -> str | None:
 if "session_id" not in st.session_state:
     st.session_state.session_id = f"chat-{uuid.uuid4().hex[:12]}"
     st.session_state.turns = []
+    _embedding_future()                        # starts loading the embedding model (once per process)
+    warm_in_background()
 
 with st.sidebar:
     st.subheader("⚖️ LC 214/2025")
@@ -151,6 +216,7 @@ with st.sidebar:
     except Exception as exc:  # noqa: BLE001 - the page must say why it cannot answer
         st.error(f"Postgres indisponível: {exc}")
     st.caption(f"LLM: `{gen.GEN_MODEL}` (Ollama, CPU) · prompt `{gen.prompt_spec().name}`")
+    st.caption(f"Modelo: {model_status()}")
     show_context = st.toggle("Mostrar o contexto enviado ao modelo", value=False)
     st.divider()
     st.markdown("**Como funciona**\n\n1. O roteador lê citações (\"art. 6º, § 2º\"): citação pura vira consulta "
@@ -174,8 +240,8 @@ st.markdown('<div class="lc-meta">IBS, CBS e Imposto Seletivo · respostas só c
 def render(t: dict, i: int) -> None:
     label, color = logic.OUTCOME_LABEL.get(t["outcome"], (t["outcome"], "gray"))
     st.markdown(f'<span class="lc-badge" style="color:{color}">{label}</span>'
-                f'<span class="lc-meta">rota {t["route"]} · {t["timing"].line()}</span>', unsafe_allow_html=True)
-    st.markdown(t["answer"])
+                f'<span class="lc-meta">{logic.meta_line(t["route"], t["timing"])}</span>', unsafe_allow_html=True)
+    st.markdown(logic.law_markdown(t["answer"]) if t["outcome"] == "structure" else logic.md_escape(t["answer"]))
     if t["outcome"] == "refusal" and t.get("refusal"):
         st.caption("Por quê: " + logic.REFUSAL_EXPLAINED.get(t["refusal"], t["refusal"])
                    + (f" — o modelo disse: “{t['model_said']}”" if t.get("model_said") else ""))
@@ -218,14 +284,38 @@ if question:
     with st.chat_message("user"):
         st.markdown(question)
     with st.chat_message("assistant"):
-        with st.spinner("Buscando na lei e consultando o modelo local (CPU: pode levar um minuto)…"):
+        queue = st.empty()
+
+        def on_wait(waited: float, holder: str, held: float) -> None:
+            queue.info(f"Na fila: o modelo local responde uma pergunta por vez. Em andamento: {holder} (há "
+                       f"{held:.0f}s). Sua pergunta espera há {waited:.0f}s e sai daqui sozinha.")
+
+        def retry() -> None:
+            st.session_state.pending = question
+
+        with st.spinner("Buscando na lei e consultando o modelo local (CPU: alguns minutos)…"):
             try:
-                turn = ask(question, len(st.session_state.turns) + 1, show_context)
+                turn = ask(question, len(st.session_state.turns) + 1, show_context, on_wait)
+            except gen.LLMTimeout as exc:
+                queue.empty()
+                st.warning(f"O modelo não respondeu em {exc.fields.get('timeout_s')}s. O Ollama está no ar, mas "
+                           "ocupado (outra chamada, por exemplo uma DAG) ou ainda carregando o modelo; nada foi "
+                           "perdido no lado da lei. Tente de novo em alguns minutos.")
+                st.button("Perguntar de novo", on_click=retry)
+                st.stop()
+            except logic.GateBusy:
+                queue.empty()
+                st.warning("Outra pergunta segurou o modelo por tempo demais. Tente de novo em alguns minutos.")
+                st.button("Perguntar de novo", on_click=retry)
+                st.stop()
             except gen.LLMUnavailable as exc:
-                st.error(f"Ollama indisponível: {exc}")
+                queue.empty()
+                st.error(f"Ollama fora do ar: {exc}")
                 st.stop()
             except Exception as exc:  # noqa: BLE001
+                queue.empty()
                 st.error(f"Falhou: {type(exc).__name__}: {exc}")
                 st.stop()
+        queue.empty()
         st.session_state.turns.append(turn)
         render(turn, len(st.session_state.turns) - 1)
