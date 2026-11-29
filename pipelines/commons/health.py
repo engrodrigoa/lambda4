@@ -20,6 +20,7 @@ from pipelines.commons.settings import get_settings
 from pipelines.commons.task import TaskRun
 
 GIB = 1024 ** 3
+FSTAB = Path("/etc/fstab")
 
 
 def probe(fn: Callable[[], dict[str, Any]]) -> tuple[bool, float, dict[str, Any]]:
@@ -57,23 +58,62 @@ def http_ready(url: str) -> dict[str, Any]:
     return {"_ok": r.status_code == 200, "http_status": r.status_code}
 
 
-def mount_probe(path: Path) -> dict[str, Any]:
-    probe_path = path
-    while not probe_path.exists() and probe_path != probe_path.parent:
-        probe_path = probe_path.parent
-    mount = probe_path
-    while not os.path.ismount(mount):
-        mount = mount.parent
-    return {"_ok": str(mount) != "/", "mountpoint": str(mount), "path": str(path)}
+def fstab_mountpoint(path: Path, fstab: Path = FSTAB) -> str | None:
+    """Deepest mount point declared in fstab that contains `path` (the disk the path is MEANT to live on), or None."""
+    try:
+        lines = fstab.read_text().splitlines()
+    except OSError:
+        return None
+    best = None
+    for line in lines:
+        fields = line.split("#", 1)[0].split()
+        if len(fields) < 2 or not fields[1].startswith("/") or fields[1] == "/":
+            continue
+        mp = Path(fields[1])
+        if (path == mp or mp in path.parents) and (best is None or len(str(mp)) > len(best)):
+            best = str(mp)
+    return best
 
 
-def free_probe(path: Path, floor_gib: float) -> dict[str, Any]:
+def mount_unit(mountpoint: str) -> str:
+    """systemd unit of an fstab mount (systemd-escape --path --suffix=mount, enough for plain paths)."""
+    return mountpoint.strip("/").replace("-", "\\x2d").replace("/", "-") + ".mount"
+
+
+def _mount_of(path: Path) -> Path:
     p = path
     while not p.exists() and p != p.parent:
         p = p.parent
-    u = shutil.disk_usage(p)
+    while not os.path.ismount(p):
+        p = p.parent
+    return p
+
+
+def mount_probe(path: Path) -> dict[str, Any]:
+    """The path must live on its own disk: the fstab mount that contains it when there is one, else anything but /.
+
+    A path whose disk did not mount falls through to the parent filesystem (usually /, the SSD): writing there would
+    fill the system disk silently, so the caller BLOCKs and the detail says what to look at.
+    """
+    mount = str(_mount_of(path))
+    expected = fstab_mountpoint(path)
+    ok = mount == expected if expected else mount != "/"
+    detail: dict[str, Any] = {"_ok": ok, "mountpoint": mount, "path": str(path)}
+    if expected:
+        detail["expected_mount"] = expected
+    if not ok:
+        target = expected or str(path)
+        detail["hint"] = (f"{target} is not mounted (the path is on {mount}): findmnt {target}; "
+                          f"journalctl -b -u {mount_unit(target)}; then sudo mount {target}. NTFS 'volume is dirty': "
+                          "runbook in docs/architecture-anp.md")
+    return detail
+
+
+def free_probe(path: Path, floor_gib: float) -> dict[str, Any]:
+    mount = _mount_of(path)
+    u = shutil.disk_usage(mount)
     return {"_ok": u.free >= floor_gib * GIB, "free_gib": round(u.free / GIB, 1), "floor_gib": floor_gib,
-            "used_pct": round(100 * u.used / u.total, 1), "path": str(path)}
+            "used_pct": round(100 * u.used / u.total, 1), "path": str(path), "mountpoint": str(mount)}
 
 
 def observability_probes() -> dict[str, Callable[[], dict[str, Any]]]:

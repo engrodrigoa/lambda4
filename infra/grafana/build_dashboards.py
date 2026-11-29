@@ -465,7 +465,9 @@ def logs_board() -> dict:
 
 
 # ----------------------------------------------------------------------------------------------- 4. ANP
-ANP_DAG = "'anp_pipeline'"
+# DAG ids renamed 2026-11-29 (one DAG per layer); Airflow keeps the old runs under the old ids: read both
+ANP_DAG = "'anp_bronze', 'anp_pipeline'"
+ANP_DAG_LOKI = "anp_bronze|anp_pipeline"
 ANP_RUN_VAR = {**RUN_VAR, "query": "SELECT run_id FROM audit.pipeline_run WHERE pipeline = 'anp' "
                                    "ORDER BY started_at DESC LIMIT 100"}
 ANP_RUN_VAR["definition"] = ANP_RUN_VAR["query"]
@@ -591,25 +593,26 @@ def anp_board() -> dict:
         AND $__timeFilter(created_at) ORDER BY id DESC LIMIT 300"""),
         units={"created_at": "dateTimeAsIso", "bytes": "bytes"}), 14, 9)
 
-    b.row("1 · Pipeline health — Airflow (anp_pipeline) and logs")
-    b.add(table("anp_pipeline runs", sql(f"""SELECT run_id, state, run_type, queued_at, start_date, end_date,
+    b.row("1 · Pipeline health — Airflow (anp_bronze) and logs")
+    b.add(table("anp_bronze runs", sql(f"""SELECT run_id, state, run_type, queued_at, start_date, end_date,
         round(extract(epoch FROM coalesce(end_date, now()) - start_date)) AS duration_s, conf::text AS conf
-        FROM dag_run WHERE dag_id = {ANP_DAG} ORDER BY coalesce(start_date, queued_at) DESC LIMIT 30""", ds=AF),
+        FROM dag_run WHERE dag_id IN ({ANP_DAG}) ORDER BY coalesce(start_date, queued_at) DESC LIMIT 30""", ds=AF),
         status_cols=("state",), units={"duration_s": "s", "queued_at": "dateTimeAsIso",
                                        "start_date": "dateTimeAsIso", "end_date": "dateTimeAsIso"}), 12, 8)
-    latest_run = (f"(SELECT run_id FROM dag_run WHERE dag_id = {ANP_DAG} "
+    latest_run = (f"(SELECT run_id FROM dag_run WHERE dag_id IN ({ANP_DAG}) "
                   "ORDER BY coalesce(start_date, queued_at) DESC LIMIT 1)")
     b.add(table("Task instances of the latest Airflow run", sql(f"""SELECT task_id, state, try_number, start_date,
-        end_date, round(duration::numeric) AS duration_s, hostname FROM task_instance WHERE dag_id = {ANP_DAG}
+        end_date, round(duration::numeric) AS duration_s, hostname FROM task_instance WHERE dag_id IN ({ANP_DAG})
         AND run_id = {latest_run} ORDER BY start_date NULLS LAST""", ds=AF), status_cols=("state",),
         units={"duration_s": "s", "start_date": "dateTimeAsIso", "end_date": "dateTimeAsIso"}), 12, 8)
     b.add(timeseries("Airflow task log lines by level", [loki(
-        'sum by (level) (count_over_time({job="airflow-tasks", dag_id="anp_pipeline"} [$__auto]))', "{{level}}")],
+        'sum by (level) (count_over_time({job="airflow-tasks", dag_id=~"' + ANP_DAG_LOKI + '"} [$__auto]))',
+        "{{level}}")],
         draw="bars", stack=True), 12, 7)
     b.add(timeseries("Pipeline events by level", [loki(
         'sum by (level) (count_over_time({job="lambda-pipelines", pipeline="anp"} [$__auto]))', "{{level}}")],
         draw="bars", stack=True), 12, 7)
-    b.add(logs("Airflow task logs (anp_pipeline)", '{job="airflow-tasks", dag_id="anp_pipeline"}',
+    b.add(logs("Airflow task logs (anp_bronze)", '{job="airflow-tasks", dag_id=~"' + ANP_DAG_LOKI + '"}',
                desc="Exactly what the Airflow UI shows per task attempt (stdout of the scripts included)."), 12, 12)
     b.add(table("Pipeline warnings and errors (audit.log_event)", sql("""SELECT ts, level, task_id, event,
         left(message, 300) AS message FROM audit.log_event WHERE pipeline = 'anp'
@@ -705,7 +708,9 @@ per litre (GNV per m³). Filter by *File kind* and *Product* at the top."""), 24
 
 
 # ----------------------------------------------------------------------------------------------- 5. ANP dbt
-ANP_DBT_DAG = "'anp_dbt'"
+ANP_DBT_DAG = "'anp_silver', 'anp_dbt'"          # renamed 2026-11-29: read the old runs too
+ANP_GOLD_DAG = "'anp_gold', 'anp_dbt_gold'"
+ANP_DBT_DAG_LOKI = "anp_silver|anp_dbt"
 ELEM = "anp_elementary"
 GATE_PRODUTOS = ("GASOLINA", "GASOLINA ADITIVADA", "ETANOL", "DIESEL S10", "DIESEL", "GNV", "GLP")
 GATE_PRODUCT_VAR = {"name": "gproduto", "label": "Produto", "type": "query", "datasource": PG, "refresh": 1,
@@ -721,8 +726,9 @@ LATEST_TESTS = f"""(SELECT DISTINCT ON (test_unique_id) test_unique_id, test_sho
 def anp_dbt_board() -> dict:
     b = Board("lambda4-anp-dbt", "ANP · Transformações dbt (silver → gold) e qualidade",
               "End to end from the bronze files to the dbt layers: freshness and lag between layers, dbt execution "
-              "health (Airflow anp_dbt + Elementary run/test results), the bronze → silver funnel per month and the "
-              "price quality gate per consumed batch (anp_dq).", ["lambda4", "anp", "dbt"], time_from="now-7d")
+              "health (Airflow anp_silver/anp_gold + Elementary run/test results), the bronze → silver funnel per "
+              "month and the price quality gate per consumed batch (anp_dq).", ["lambda4", "anp", "dbt"],
+              time_from="now-7d")
     b.vars.append(GATE_PRODUCT_VAR)
 
     # ======================================================================================= end to end
@@ -739,7 +745,7 @@ def anp_dbt_board() -> dict:
         WHERE pipeline = 'anp' AND bronze_status = 'LOADED'
           AND loaded_at > (SELECT max(ultima_ingestao) FROM anp_dq.dq_anp__carga_mes)"""),
         thresholds=orange_if_positive(), color_mode="background",
-        desc="Carregados na bronze depois da última ingestão refletida na silver: o anp_dbt ainda não rodou para "
+        desc="Carregados na bronze depois da última ingestão refletida na silver: o anp_silver ainda não rodou para "
              "eles (ou só trouxeram linhas de uma fonte perdedora, o que é normal)."), 4, 4)
     b.add(stat("Último build da silver", sql(f"""SELECT extract(epoch FROM now() - max(created_at))
         FROM {ELEM}.dbt_run_results WHERE name = 'anp__precos_coleta' AND status = 'success'"""), unit="s",
@@ -770,7 +776,7 @@ def anp_dbt_board() -> dict:
         thresholds=red_if_positive(), color_mode="background"), 4, 4)
     b.add(stat("Espera bronze → silver (mediana 30 d)", sql("""SELECT percentile_cont(0.5) WITHIN GROUP
         (ORDER BY espera_silver_s) FROM audit.v_anp_cadeia WHERE bronze_emitted_at > now() - interval '30 days'"""),
-        unit="s", desc="Da emissão do asset da bronze ao início do anp_dbt."), 4, 4)
+        unit="s", desc="Da emissão do asset da bronze ao início do anp_silver."), 4, 4)
     b.add(stat("Espera silver → gold (mediana 30 d)", sql("""SELECT percentile_cont(0.5) WITHIN GROUP
         (ORDER BY espera_gold_s) FROM audit.v_anp_cadeia WHERE silver_emitted_at > now() - interval '30 days'"""),
         unit="s"), 4, 4)
@@ -799,16 +805,16 @@ def anp_dbt_board() -> dict:
         unit="s", draw="bars", stack=True, desc="Empilhado por carga: onde o tempo de ponta a ponta é gasto."), 24, 8)
 
     # ======================================================================================= dbt execution
-    b.row("Execução do dbt — Airflow anp_dbt + Elementary")
-    b.add(table("anp_dbt runs (Airflow)", sql(f"""SELECT run_id, state, run_type, queued_at, start_date, end_date,
+    b.row("Execução do dbt — Airflow anp_silver + Elementary")
+    b.add(table("anp_silver runs (Airflow)", sql(f"""SELECT run_id, state, run_type, queued_at, start_date, end_date,
         round(extract(epoch FROM coalesce(end_date, now()) - start_date)) AS duration_s
-        FROM dag_run WHERE dag_id = {ANP_DBT_DAG} ORDER BY coalesce(start_date, queued_at) DESC LIMIT 30""", ds=AF),
+        FROM dag_run WHERE dag_id IN ({ANP_DBT_DAG}) ORDER BY coalesce(start_date, queued_at) DESC LIMIT 30""", ds=AF),
         status_cols=("state",), units={"duration_s": "s", "queued_at": "dateTimeAsIso",
                                        "start_date": "dateTimeAsIso", "end_date": "dateTimeAsIso"}), 12, 8)
-    latest_dbt_run = (f"(SELECT run_id FROM dag_run WHERE dag_id = {ANP_DBT_DAG} "
+    latest_dbt_run = (f"(SELECT run_id FROM dag_run WHERE dag_id IN ({ANP_DBT_DAG}) "
                       "ORDER BY coalesce(start_date, queued_at) DESC LIMIT 1)")
     b.add(table("Tasks da última execução (Airflow)", sql(f"""SELECT task_id, state, try_number, start_date,
-        round(duration::numeric) AS duration_s FROM task_instance WHERE dag_id = {ANP_DBT_DAG}
+        round(duration::numeric) AS duration_s FROM task_instance WHERE dag_id IN ({ANP_DBT_DAG})
         AND run_id = {latest_dbt_run} ORDER BY start_date NULLS LAST""", ds=AF), status_cols=("state",),
         units={"duration_s": "s", "start_date": "dateTimeAsIso"}), 12, 8)
     b.add(table("Modelos: últimas execuções (Elementary)", sql(f"""SELECT created_at, name, status,
@@ -918,7 +924,7 @@ duplicatas). O portão compara a **mediana** do lote com o mês anterior e conta
             {"id": "unit", "value": "currencyBRL"}, {"id": "decimals", "value": 3}]}]), 12, 10)
 
     # ======================================================================================= gold
-    b.row("Gold — modelo dimensional e marts de serving (anp_dbt_gold)")
+    b.row("Gold — modelo dimensional e marts de serving (anp_gold)")
     gold_rows = """SELECT c.relname AS tabela, c.reltuples::bigint AS linhas,
         pg_total_relation_size(c.oid) AS tamanho FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
         WHERE n.nspname = 'anp_gold' AND c.relkind = 'r'"""
@@ -940,9 +946,9 @@ duplicatas). O portão compara a **mediana** do lote com o mês anterior e conta
         thresholds=orange_if_positive(), color_mode="background"), 5, 4)
     b.add(table("Tabelas da gold", sql(f"{gold_rows} ORDER BY tamanho DESC"),
                 units={"tamanho": "bytes"}), 8, 8)
-    b.add(table("anp_dbt_gold runs (Airflow)", sql("""SELECT run_id, state, start_date, end_date,
+    b.add(table("anp_gold runs (Airflow)", sql(f"""SELECT run_id, state, start_date, end_date,
         round(extract(epoch FROM coalesce(end_date, now()) - start_date)) AS duration_s
-        FROM dag_run WHERE dag_id = 'anp_dbt_gold' ORDER BY coalesce(start_date, queued_at) DESC LIMIT 20""",
+        FROM dag_run WHERE dag_id IN ({ANP_GOLD_DAG}) ORDER BY coalesce(start_date, queued_at) DESC LIMIT 20""",
         ds=AF), status_cols=("state",), units={"duration_s": "s", "start_date": "dateTimeAsIso",
                                                "end_date": "dateTimeAsIso"}), 8, 8)
     b.add(table("Versões por posto (SCD2): distribuição", sql("""SELECT versoes, count(*) AS postos FROM
@@ -955,11 +961,12 @@ duplicatas). O portão compara a **mediana** do lote com o mês anterior e conta
         unit="currencyBRL", min0=False)), 24, 9)
 
     # ======================================================================================= logs
-    b.row("Logs do anp_dbt (Airflow → Loki)")
+    b.row("Logs do anp_silver (Airflow → Loki)")
     b.add(timeseries("Linhas de log por nível", [loki(
-        'sum by (level) (count_over_time({job="airflow-tasks", dag_id="anp_dbt"} [$__auto]))', "{{level}}")],
+        'sum by (level) (count_over_time({job="airflow-tasks", dag_id=~"' + ANP_DBT_DAG_LOKI + '"} [$__auto]))',
+        "{{level}}")],
         draw="bars", stack=True), 24, 6)
-    b.add(logs("Logs das tasks do anp_dbt", '{job="airflow-tasks", dag_id="anp_dbt"}',
+    b.add(logs("Logs das tasks do anp_silver", '{job="airflow-tasks", dag_id=~"' + ANP_DBT_DAG_LOKI + '"}',
                desc="Saída do dbt por task (Cosmos). Precisa do Alloy e do Loki no ar."), 24, 12)
     return b.json()
 

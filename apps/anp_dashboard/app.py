@@ -114,12 +114,12 @@ try:
 except Exception as exc:  # noqa: BLE001 - shown to the reader: role/peer map missing, Postgres down, no marts
     st.error(f"Não foi possível ler a gold da ANP: {exc}")
     st.info("Confira: Postgres no ar; papel e peer map do app aplicados (`infra/postgres/anp_app_role.sql` + "
-            "`pg_ident`/`pg_hba`, ver apps/anp_dashboard/README.md); marts construídos pelo DAG `anp_dbt_gold` "
+            "`pg_ident`/`pg_hba`, ver apps/anp_dashboard/README.md); marts construídos pelo DAG `anp_gold` "
             "(com os grants do dbt para `anp_app_ro`).")
     st.stop()
 
 if postos.is_empty():
-    st.warning("anp_gold.ag_preco_posto_atual está vazia: rode o DAG anp_dbt_gold.")
+    st.warning("anp_gold.ag_preco_posto_atual está vazia: rode o DAG anp_gold.")
     st.stop()
 
 ref = logic.data_referencia(postos)

@@ -2438,7 +2438,7 @@
     },
     {
       "type": "row",
-      "title": "1 · Pipeline health — Airflow (anp_pipeline) and logs",
+      "title": "1 · Pipeline health — Airflow (anp_bronze) and logs",
       "id": 26,
       "collapsed": false,
       "gridPos": {
@@ -2451,7 +2451,7 @@
     },
     {
       "type": "table",
-      "title": "anp_pipeline runs",
+      "title": "anp_bronze runs",
       "description": "",
       "datasource": {
         "type": "grafana-postgresql-datasource",
@@ -2464,7 +2464,7 @@
             "type": "grafana-postgresql-datasource",
             "uid": "pg-airflow"
           },
-          "rawSql": "SELECT run_id, state, run_type, queued_at, start_date, end_date, round(extract(epoch FROM coalesce(end_date, now()) - start_date)) AS duration_s, conf::text AS conf FROM dag_run WHERE dag_id = 'anp_pipeline' ORDER BY coalesce(start_date, queued_at) DESC LIMIT 30",
+          "rawSql": "SELECT run_id, state, run_type, queued_at, start_date, end_date, round(extract(epoch FROM coalesce(end_date, now()) - start_date)) AS duration_s, conf::text AS conf FROM dag_run WHERE dag_id IN ('anp_bronze', 'anp_pipeline') ORDER BY coalesce(start_date, queued_at) DESC LIMIT 30",
           "format": "table",
           "rawQuery": true,
           "editorMode": "code"
@@ -2649,7 +2649,7 @@
             "type": "grafana-postgresql-datasource",
             "uid": "pg-airflow"
           },
-          "rawSql": "SELECT task_id, state, try_number, start_date, end_date, round(duration::numeric) AS duration_s, hostname FROM task_instance WHERE dag_id = 'anp_pipeline' AND run_id = (SELECT run_id FROM dag_run WHERE dag_id = 'anp_pipeline' ORDER BY coalesce(start_date, queued_at) DESC LIMIT 1) ORDER BY start_date NULLS LAST",
+          "rawSql": "SELECT task_id, state, try_number, start_date, end_date, round(duration::numeric) AS duration_s, hostname FROM task_instance WHERE dag_id IN ('anp_bronze', 'anp_pipeline') AND run_id = (SELECT run_id FROM dag_run WHERE dag_id IN ('anp_bronze', 'anp_pipeline') ORDER BY coalesce(start_date, queued_at) DESC LIMIT 1) ORDER BY start_date NULLS LAST",
           "format": "table",
           "rawQuery": true,
           "editorMode": "code"
@@ -2822,7 +2822,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "sum by (level) (count_over_time({job=\"airflow-tasks\", dag_id=\"anp_pipeline\"} [$__auto]))",
+          "expr": "sum by (level) (count_over_time({job=\"airflow-tasks\", dag_id=~\"anp_bronze|anp_pipeline\"} [$__auto]))",
           "legendFormat": "{{level}}",
           "queryType": "range"
         }
@@ -2935,7 +2935,7 @@
     },
     {
       "type": "logs",
-      "title": "Airflow task logs (anp_pipeline)",
+      "title": "Airflow task logs (anp_bronze)",
       "description": "Exactly what the Airflow UI shows per task attempt (stdout of the scripts included).",
       "datasource": {
         "type": "loki",
@@ -2948,7 +2948,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "{job=\"airflow-tasks\", dag_id=\"anp_pipeline\"}",
+          "expr": "{job=\"airflow-tasks\", dag_id=~\"anp_bronze|anp_pipeline\"}",
           "legendFormat": "",
           "queryType": "range"
         }

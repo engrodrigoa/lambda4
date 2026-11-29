@@ -7,13 +7,13 @@ from __future__ import annotations
 
 from airflow.sdk import Asset
 
-# anp_pipeline (task bronze) -> anp_dbt
+# ANP, one DAG per layer: anp_bronze (task bronze) -> anp_silver
 ANP_BRONZE = Asset(name="anp_bronze.precos_raw", uri="lambda://anp/bronze/precos_raw")
 
-# anp_dbt (silver + anp_dq built and tested) -> anp_dbt_gold
+# anp_silver (silver + anp_dq built and tested) -> anp_gold
 ANP_SILVER = Asset(name="anp_silver.anp__precos_coleta", uri="lambda://anp/silver/anp__precos_coleta")
 
-# anp_dbt_gold (dimensional model + serving marts built and tested) -> consumers (Streamlit reads anp_gold)
+# anp_gold (dimensional model + serving marts built and tested) -> consumers (Streamlit reads anp_gold)
 ANP_GOLD = Asset(name="anp_gold", uri="lambda://anp/gold")
 
 # lc214_rag (build_chunks): new chunks of the LC 214 in silver (only on SUCCESS: a skipped step emits nothing)

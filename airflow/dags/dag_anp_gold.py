@@ -1,7 +1,11 @@
 """
-### anp_dbt_gold — ANP gold: modelo dimensional + marts de serving (dbt + Cosmos)
+### anp_gold — ANP 3/3: silver → gold, modelo dimensional + marts de serving (dbt + Cosmos)
 
-Airflow DAG disparado pelo asset `anp_silver.anp__precos_coleta` (fim do anp_dbt). Criado pausado.
+**Chain (one DAG per layer, linked by assets):** `anp_bronze` → asset `anp_bronze.precos_raw` → `anp_silver` →
+asset `anp_silver.anp__precos_coleta` → `anp_gold` → asset `anp_gold`.
+Traced in `audit.v_anp_cadeia` (`commons/chain.py`).
+
+Airflow DAG disparado pelo asset `anp_silver.anp__precos_coleta` (fim do anp_silver). Criado pausado.
 
 | Tipo | Modelos |
 |---|---|
@@ -9,7 +13,8 @@ Airflow DAG disparado pelo asset `anp_silver.anp__precos_coleta` (fim do anp_dbt
 | fato | `fct_preco_diario` (posto × produto × dia; incremental por mês) |
 | serving | `ag_preco_posto_atual`, `ag_preco_municipio_diario` (Streamlit), `ag_preco_semanal_uf` (Grafana/BI) |
 
-Testes: grão, FKs (relationships), SCD2 sem sobreposição e uma versão atual, reconciliação silver → fato → marts.
+Testes: grão, FKs (relationships; posto_sk: existência + vigência),
+SCD2 sem sobreposição e uma versão atual, reconciliação silver → fato → marts.
 `chain_start`/`chain_end` registram a cadeia (origem na bronze) e o run em `audit`; `publish_gold` emite `anp_gold`.
 Keep the words "airflow" and "dag" in this file: the dag-processor's safe mode skips files without both.
 """
@@ -29,7 +34,8 @@ from pipelines.commons.assets import ANP_GOLD, ANP_SILVER  # noqa: E402
 from pipelines.commons.chain import chain_end, chain_start, publish  # noqa: E402
 
 with DAG(
-    dag_id="anp_dbt_gold",
+    dag_id="anp_gold",
+    dag_display_name="ANP 3 · gold (dbt)",
     description="ANP: silver -> gold (dimensional model + serving marts) with dbt",
     doc_md=__doc__,
     start_date=datetime(2026, 11, 1, tzinfo=ZoneInfo("America/Sao_Paulo")),

@@ -1,7 +1,7 @@
 {
   "uid": "lambda4-anp-dbt",
   "title": "ANP · Transformações dbt (silver → gold) e qualidade",
-  "description": "End to end from the bronze files to the dbt layers: freshness and lag between layers, dbt execution health (Airflow anp_dbt + Elementary run/test results), the bronze → silver funnel per month and the price quality gate per consumed batch (anp_dq).",
+  "description": "End to end from the bronze files to the dbt layers: freshness and lag between layers, dbt execution health (Airflow anp_silver/anp_gold + Elementary run/test results), the bronze → silver funnel per month and the price quality gate per consumed batch (anp_dq).",
   "tags": [
     "lambda4",
     "anp",
@@ -268,7 +268,7 @@
     {
       "type": "stat",
       "title": "Arquivos da bronze ainda fora da silver",
-      "description": "Carregados na bronze depois da última ingestão refletida na silver: o anp_dbt ainda não rodou para eles (ou só trouxeram linhas de uma fonte perdedora, o que é normal).",
+      "description": "Carregados na bronze depois da última ingestão refletida na silver: o anp_silver ainda não rodou para eles (ou só trouxeram linhas de uma fonte perdedora, o que é normal).",
       "datasource": {
         "type": "grafana-postgresql-datasource",
         "uid": "pg-lambda"
@@ -800,7 +800,7 @@
     {
       "type": "stat",
       "title": "Espera bronze → silver (mediana 30 d)",
-      "description": "Da emissão do asset da bronze ao início do anp_dbt.",
+      "description": "Da emissão do asset da bronze ao início do anp_silver.",
       "datasource": {
         "type": "grafana-postgresql-datasource",
         "uid": "pg-lambda"
@@ -1446,7 +1446,7 @@
     },
     {
       "type": "row",
-      "title": "Execução do dbt — Airflow anp_dbt + Elementary",
+      "title": "Execução do dbt — Airflow anp_silver + Elementary",
       "id": 18,
       "collapsed": false,
       "gridPos": {
@@ -1459,7 +1459,7 @@
     },
     {
       "type": "table",
-      "title": "anp_dbt runs (Airflow)",
+      "title": "anp_silver runs (Airflow)",
       "description": "",
       "datasource": {
         "type": "grafana-postgresql-datasource",
@@ -1472,7 +1472,7 @@
             "type": "grafana-postgresql-datasource",
             "uid": "pg-airflow"
           },
-          "rawSql": "SELECT run_id, state, run_type, queued_at, start_date, end_date, round(extract(epoch FROM coalesce(end_date, now()) - start_date)) AS duration_s FROM dag_run WHERE dag_id = 'anp_dbt' ORDER BY coalesce(start_date, queued_at) DESC LIMIT 30",
+          "rawSql": "SELECT run_id, state, run_type, queued_at, start_date, end_date, round(extract(epoch FROM coalesce(end_date, now()) - start_date)) AS duration_s FROM dag_run WHERE dag_id IN ('anp_silver', 'anp_dbt') ORDER BY coalesce(start_date, queued_at) DESC LIMIT 30",
           "format": "table",
           "rawQuery": true,
           "editorMode": "code"
@@ -1657,7 +1657,7 @@
             "type": "grafana-postgresql-datasource",
             "uid": "pg-airflow"
           },
-          "rawSql": "SELECT task_id, state, try_number, start_date, round(duration::numeric) AS duration_s FROM task_instance WHERE dag_id = 'anp_dbt' AND run_id = (SELECT run_id FROM dag_run WHERE dag_id = 'anp_dbt' ORDER BY coalesce(start_date, queued_at) DESC LIMIT 1) ORDER BY start_date NULLS LAST",
+          "rawSql": "SELECT task_id, state, try_number, start_date, round(duration::numeric) AS duration_s FROM task_instance WHERE dag_id IN ('anp_silver', 'anp_dbt') AND run_id = (SELECT run_id FROM dag_run WHERE dag_id IN ('anp_silver', 'anp_dbt') ORDER BY coalesce(start_date, queued_at) DESC LIMIT 1) ORDER BY start_date NULLS LAST",
           "format": "table",
           "rawQuery": true,
           "editorMode": "code"
@@ -3032,7 +3032,7 @@
     },
     {
       "type": "row",
-      "title": "Gold — modelo dimensional e marts de serving (anp_dbt_gold)",
+      "title": "Gold — modelo dimensional e marts de serving (anp_gold)",
       "id": 37,
       "collapsed": false,
       "gridPos": {
@@ -3419,7 +3419,7 @@
     },
     {
       "type": "table",
-      "title": "anp_dbt_gold runs (Airflow)",
+      "title": "anp_gold runs (Airflow)",
       "description": "",
       "datasource": {
         "type": "grafana-postgresql-datasource",
@@ -3432,7 +3432,7 @@
             "type": "grafana-postgresql-datasource",
             "uid": "pg-airflow"
           },
-          "rawSql": "SELECT run_id, state, start_date, end_date, round(extract(epoch FROM coalesce(end_date, now()) - start_date)) AS duration_s FROM dag_run WHERE dag_id = 'anp_dbt_gold' ORDER BY coalesce(start_date, queued_at) DESC LIMIT 20",
+          "rawSql": "SELECT run_id, state, start_date, end_date, round(extract(epoch FROM coalesce(end_date, now()) - start_date)) AS duration_s FROM dag_run WHERE dag_id IN ('anp_gold', 'anp_dbt_gold') ORDER BY coalesce(start_date, queued_at) DESC LIMIT 20",
           "format": "table",
           "rawQuery": true,
           "editorMode": "code"
@@ -3700,7 +3700,7 @@
     },
     {
       "type": "row",
-      "title": "Logs do anp_dbt (Airflow → Loki)",
+      "title": "Logs do anp_silver (Airflow → Loki)",
       "id": 47,
       "collapsed": false,
       "gridPos": {
@@ -3726,7 +3726,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "sum by (level) (count_over_time({job=\"airflow-tasks\", dag_id=\"anp_dbt\"} [$__auto]))",
+          "expr": "sum by (level) (count_over_time({job=\"airflow-tasks\", dag_id=~\"anp_silver|anp_dbt\"} [$__auto]))",
           "legendFormat": "{{level}}",
           "queryType": "range"
         }
@@ -3776,7 +3776,7 @@
     },
     {
       "type": "logs",
-      "title": "Logs das tasks do anp_dbt",
+      "title": "Logs das tasks do anp_silver",
       "description": "Saída do dbt por task (Cosmos). Precisa do Alloy e do Loki no ar.",
       "datasource": {
         "type": "loki",
@@ -3789,7 +3789,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "{job=\"airflow-tasks\", dag_id=\"anp_dbt\"}",
+          "expr": "{job=\"airflow-tasks\", dag_id=~\"anp_silver|anp_dbt\"}",
           "legendFormat": "",
           "queryType": "range"
         }

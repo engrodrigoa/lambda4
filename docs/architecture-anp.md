@@ -18,7 +18,18 @@ flowchart TB
     R -.-> DBT["dbt (owner): silver → gold"] -.-> ST["Streamlit (later)"]
 ```
 
-## 2. The DAG `anp_pipeline` (`airflow/dags/dag_anp.py`)
+## 2. The DAG `anp_bronze` (`airflow/dags/dag_anp_bronze.py`)
+
+**One DAG per layer, chained by assets** (renamed 2026-11-29, before: `anp_pipeline` / `anp_dbt` / `anp_dbt_gold`):
+
+| # | DAG (UI name) | File | Trigger | Emits |
+|---|---|---|---|---|
+| 1 | `anp_bronze` (ANP 1 · bronze) | `dag_anp_bronze.py` | daily 08:00 | `anp_bronze.precos_raw` (task bronze) |
+| 2 | `anp_silver` (ANP 2 · silver + DQ) | `dag_anp_silver.py` | asset `anp_bronze.precos_raw` | `anp_silver.anp__precos_coleta` |
+| 3 | `anp_gold` (ANP 3 · gold) | `dag_anp_gold.py` | asset `anp_silver.anp__precos_coleta` | `anp_gold` |
+
+Each layer re-runs alone (a gold fix does not redo the 22 min of silver) and a failed layer does not mark the one
+before it as failed; the hand-off costs ~1 s (measured 2026-11-29). The chain is traced in `audit.v_anp_cadeia`.
 
 `preflight → discover → download → bronze → finalize`, daily 08:00 America/Sao_Paulo, **created paused**.
 
@@ -70,8 +81,8 @@ price of each product in columns (gasolina … glp), stations, brands, `other_pr
 
 ## 5. dbt layers (`dbt_lambda/`): silver, data quality, gold
 
-Three DAGs chained by Airflow assets: `anp_pipeline` → `ANP_BRONZE` → `anp_dbt` (silver + anp_dq) → `ANP_SILVER` →
-`anp_dbt_gold` → `ANP_GOLD` (assets in `pipelines/commons/assets.py`, Cosmos config in
+Three DAGs chained by Airflow assets: `anp_bronze` → `ANP_BRONZE` → `anp_silver` (silver + anp_dq) → `ANP_SILVER` →
+`anp_gold` → `ANP_GOLD` (assets in `pipelines/commons/assets.py`, Cosmos config in
 `pipelines/commons/airflow_dbt.py`). dbt runs from `dbt_lambda/.venv`, profile in the project (socket + peer auth).
 Handoff and decisions: `docs/handoff/2026-11-08_dbt_anp_silver.md`.
 
@@ -135,7 +146,7 @@ test `assert_gold_fato_posto_vigente` (whole base, ~22 s) checks existence **and
 * **Section 1 · Pipeline health:** run status/duration/failed tasks/files and bytes downloaded/rows loaded/DQ
   fails/quarantine; tasks of the run, task durations, checks, preflight probes, the run's trace (audit SQL); source
   files from `ctrl` (known/downloaded/loaded/pending/failed, by kind and state, files needing attention, control
-  events per day and the latest ones); Airflow `anp_pipeline` runs and task instances, Airflow task logs (Loki
+  events per day and the latest ones); Airflow `anp_bronze` runs and task instances, Airflow task logs (Loki
   `job=airflow-tasks`), pipeline events by level and warnings/errors (`audit.log_event`).
 * **Section 2 · Survey batches:** the batch matrix (`v_batch_matrix`: average price per product in columns,
   stations = distinct CNPJ, brands); months covered; monthly average price per product (fuels and GLP separately,
@@ -155,8 +166,8 @@ origin is carried explicitly:
 
 | Where | What it does |
 |---|---|
-| `anp_pipeline.bronze` `on_success_callback` | exit 0 = files loaded = asset event: starts the chain (origin = this run) in `audit.pipeline_chain`, pushes `lambda_chain_emitted_timestamp_seconds{asset, consumer="anp_dbt"}` |
-| `anp_dbt` / `anp_dbt_gold` `chain_start` (first task) | reads `triggering_asset_events`: origin = the event's `extra.chain_origins`, else the producing run; a manual run is its own origin. Writes the link, opens its `audit.pipeline_run` (`pipeline` = dag id), pushes `lambda_chain_consumed_timestamp_seconds` |
+| `anp_bronze.bronze` `on_success_callback` | exit 0 = files loaded = asset event: starts the chain (origin = this run) in `audit.pipeline_chain`, pushes `lambda_chain_emitted_timestamp_seconds{asset, consumer="anp_silver"}` |
+| `anp_silver` / `anp_gold` `chain_start` (first task) | reads `triggering_asset_events`: origin = the event's `extra.chain_origins`, else the producing run; a manual run is its own origin. Writes the link, opens its `audit.pipeline_run` (`pipeline` = dag id), pushes `lambda_chain_consumed_timestamp_seconds` |
 | `publish_silver` / `publish_gold` (outlet task) | puts the origins in the asset event `extra` for the next hop, records `emitted_at` |
 | `chain_end` (only leaf, `all_done`) | closes `audit.pipeline_run` from Airflow's task states (`ti.get_task_states`), pushes `lambda_pipeline_*{pipeline=<dag>}` (so `LambdaPipelineRunFailed` covers dbt), **fails if any task failed** |
 
@@ -194,10 +205,21 @@ WHERE file_key = 'semestral/ca/2014-S1' ORDER BY id;
   `~/.envs/env-data/bin/python -m pipelines.anp.anp00_preflight`, `... anp01_discover`,
   `... anp02_download --kinds semanal --limit 3`, `... anp03_bronze --kinds semanal --limit 3`,
   `... -m pipelines.commons.finalize_run --pipeline anp`.
-* **Full history:** unpause `anp_pipeline` and trigger with the defaults (~5.5 GB download, then ~40 M rows).
+* **Full history:** unpause `anp_bronze` (and `anp_silver`, `anp_gold`) and trigger with the defaults (~5.5 GB download, then ~40 M rows).
 * **Republication check of everything:** trigger with `{"full_recheck": true}`.
 * **Recompute the survey batch statistics** (after changing `PROFILE_SQL`):
   `~/.envs/env-data/bin/python -m pipelines.anp.anp03_bronze --reprofile` (data untouched).
+* **Preflight `landing_mounted` FAIL** (`mountpoint: /`): the landing disk did not mount, and the path falls through to
+  the SSD (the BLOCK keeps the run from writing there). `findmnt /mnt/hdd1tb`, `journalctl -b -u mnt-hdd1tb.mount`.
+  `volume is dirty` (NTFS after an unclean shutdown): `sudo ntfsfix -n /dev/sdb1` shows what it would do, then
+  `sudo ntfsfix -d /dev/sdb1 && sudo mount /mnt/hdd1tb` (fixes the MFT mirror, empties the journal, clears the flag;
+  never touches files: the owner's files on that disk are never moved or deleted). Then re-run the DAG.
+* **DAG rename (2026-11-29), once at deploy:** `psql -d lambda -v ON_ERROR_STOP=1 -f infra/postgres/anp_dag_rename.sql
+  -f infra/postgres/audit_schema.sql`; unpause `anp_bronze`/`anp_silver`/`anp_gold`; the old DAGs (`anp_pipeline`,
+  `anp_dbt`, `anp_dbt_gold`) show as removed: delete them in the UI when their history is no longer needed (Grafana
+  reads both ids meanwhile); drop the old Pushgateway groups:
+  `curl -X DELETE localhost:9091/metrics/job/lambda_pipeline/pipeline/chain/asset/anp_bronze.precos_raw/consumer/anp_dbt`
+  and `.../asset/anp_silver.anp__precos_coleta/consumer/anp_dbt_gold`.
 * **Audit DDL** (after changes, e.g. the chain tables): `psql -d lambda -v ON_ERROR_STOP=1 -f infra/postgres/audit_schema.sql`.
 * **Alert rules:** `promtool test rules infra/prometheus/tests/lambda_pipeline_test.yml`, then
   `sudo install -m 0644 infra/prometheus/rules/lambda_pipeline.yml /etc/prometheus/rules/ && sudo systemctl reload prometheus`.

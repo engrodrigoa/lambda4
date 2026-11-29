@@ -2,7 +2,7 @@ version: 2
 
 sources:
   - name: anp_bronze
-    description: "Camada bronze da ANP, gravada pelo pipeline Python (DAG anp_pipeline, task anp03_bronze). Somente leitura para o dbt."
+    description: "Camada bronze da ANP, gravada pelo pipeline Python (DAG anp_bronze, task anp03_bronze). Somente leitura para o dbt."
     schema: anp_bronze
     tables:
       - name: precos_raw

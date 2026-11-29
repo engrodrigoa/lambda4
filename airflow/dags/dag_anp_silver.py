@@ -1,7 +1,11 @@
 """
-### anp_dbt — ANP silver + data quality (dbt + Cosmos)
+### anp_silver — ANP 2/3: bronze → silver + data quality (dbt + Cosmos)
 
-Airflow DAG disparado pelo asset `anp_bronze.precos_raw` (task bronze do anp_pipeline): sem arquivo novo, não roda.
+**Chain (one DAG per layer, linked by assets):** `anp_bronze` → asset `anp_bronze.precos_raw` → `anp_silver` →
+asset `anp_silver.anp__precos_coleta` → `anp_gold` → asset `anp_gold`.
+Traced in `audit.v_anp_cadeia` (`commons/chain.py`).
+
+Airflow DAG disparado pelo asset `anp_bronze.precos_raw` (task bronze do anp_bronze): sem arquivo novo, não roda.
 Cada modelo vira uma task de run + test: teste com severity error bloqueia o downstream.
 
 | Camada | Modelos |
@@ -10,7 +14,7 @@ Cada modelo vira uma task de run + test: teste com severity error bloqueia o dow
 | anp_dq | funil `dq_anp__carga_mes`, portão de qualidade `dq_anp__qualidade_lote(_uf)`, `dq_anp__precos_suspeitos` |
 
 `chain_start` liga a execução à carga da bronze de origem; no fim, `publish_silver` emite o asset
-`anp_silver.anp__precos_coleta` (levando a origem no extra), que dispara o `anp_dbt_gold`; `chain_end` fecha o run
+`anp_silver.anp__precos_coleta` (levando a origem no extra), que dispara o `anp_gold`; `chain_end` fecha o run
 em `audit.pipeline_run` e falha se algo falhou. Cadeia: `audit.v_anp_cadeia`.
 Observabilidade: o Elementary grava cada task em `anp_elementary`; o board Grafana "ANP · Transformações dbt".
 Keep the words "airflow" and "dag" in this file: the dag-processor's safe mode skips files without both.
@@ -31,7 +35,8 @@ from pipelines.commons.assets import ANP_BRONZE, ANP_SILVER  # noqa: E402
 from pipelines.commons.chain import chain_end, chain_start, publish  # noqa: E402
 
 with DAG(
-    dag_id="anp_dbt",
+    dag_id="anp_silver",
+    dag_display_name="ANP 2 · silver + DQ (dbt)",
     description="ANP: bronze -> silver (dbt) + data quality gates (anp_dq), Elementary results",
     doc_md=__doc__,
     start_date=datetime(2026, 11, 1, tzinfo=ZoneInfo("America/Sao_Paulo")),
@@ -55,7 +60,7 @@ with DAG(
     start = PythonOperator(task_id="chain_start", python_callable=chain_start, retries=2,
                            execution_timeout=timedelta(minutes=5))
     publish_silver = PythonOperator(task_id="publish_silver", outlets=[ANP_SILVER],
-                                    python_callable=publish(ANP_SILVER, consumer="anp_dbt_gold"),
+                                    python_callable=publish(ANP_SILVER, consumer="anp_gold"),
                                     execution_timeout=timedelta(minutes=5))
     end = PythonOperator(task_id="chain_end", python_callable=chain_end, trigger_rule="all_done", retries=0,
                          execution_timeout=timedelta(minutes=5))

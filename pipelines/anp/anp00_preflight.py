@@ -61,6 +61,10 @@ def main(argv: list[str] | None = None) -> int:
 
         for disk, path in {"landing": landing_path, "scratch": s.scratch_dir}.items():
             ok, ms, detail = probe(lambda p=path, d=disk: free_probe(p, FREE_FLOORS_GIB[d]))
+            if disk == "landing" and not verdict["landing_mounted"][0]:
+                # without its disk the path falls through to / : that free space says nothing about the landing
+                reason = f"landing not mounted: free space of {detail.get('mountpoint')}"
+                ok, detail = False, detail | {"reason": reason}
             results[f"disk:{disk}"] = record(task, f"disk:{disk}", ok, ms, detail, warn_only=True)
             task.check("preflight.free_space", ok, observed=detail.get("free_gib"), threshold=FREE_FLOORS_GIB[disk],
                        message=f"{disk}: GiB free", disk=disk)
