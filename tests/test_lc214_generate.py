@@ -648,6 +648,8 @@ def test_no_baseline_fails_the_gate_and_says_how_to_write_one(step_env, tmp_path
     with pytest.raises(gen.GenError) as exc:
         _gated(step_env, GOOD, tmp_path, gate=True)
     assert exc.value.event == "lc214_gen_baseline_missing"
+    lake, _ = step_env
+    assert _last_report(lake)["outcomes"]          # lambda4: the generation is kept even when the gate cannot judge
 
 
 def test_a_written_baseline_holds_metrics_and_verdicts(step_env, tmp_path):

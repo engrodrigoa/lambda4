@@ -919,7 +919,16 @@ def run(cur, encode, llm: LLM, lake=None, golden_path: Path = GOLDEN_PATH, cases
             raise GenError("lc214_gen_baseline_not_written", f"{baseline_path}: {exc}. The YAML is printed above: save "
                            "it there from the host") from None
     elif gate:
-        status = apply_gate(rep, load_answer_baseline(baseline_path), tolerance_cases, step)
+        try:
+            status = apply_gate(rep, load_answer_baseline(baseline_path), tolerance_cases, step)
+        except GenError:
+            # lambda4: a gate that cannot judge (no / incompatible baseline) must not throw away hours of generation
+            if report_key:
+                lake.put_json(report_key, rep)
+                log_event(logger, "lc214_gen_report_written", lake.url(report_key) + " (gate could not judge)",
+                          fingerprint=key)
+            step.set(gate_verdict="not_run")
+            raise
         step.set(gate_verdict="passed" if status == EXIT_OK else "failed")
 
     if report_key:                                             # written last, with the drift when gated

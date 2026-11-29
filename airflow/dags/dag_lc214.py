@@ -52,7 +52,9 @@ ENV = {
 }
 FORCE = "{{ '--force' if params.force else '' }}"
 PDF = "{{ ('--pdf ' ~ params.pdf) if params.pdf else '' }}"
-SCOPE = "{{ '--dev --once' if params.golden_scope == 'dev' else '' }}"
+# dev = the weekly gate (11 phrasings vs answer_baseline.yml, skipped when this fingerprint was already gated);
+# full = a measurement of every generated phrasing (no gate: the baseline is the dev subset's; report in the lake)
+SCOPE = "{{ '--dev --once --gate' if params.golden_scope == 'dev' else '' }}"
 NONE_FAILED = "none_failed"
 
 
@@ -116,7 +118,7 @@ with DAG(
     health = module("health_checks", "pipelines.lc214.health", trigger_rule=NONE_FAILED, timeout_min=5)
     evaluate = script("evaluate_retrieval", "pipelines.lc214.lc05_eval", layer="quality", trigger_rule=NONE_FAILED,
                       pool="lc214_llm", timeout_min=30)
-    generate = script("generate_answers", "pipelines.lc214.lc06_generate", f"--golden {SCOPE} --gate {FORCE}",
+    generate = script("generate_answers", "pipelines.lc214.lc06_generate", f"--golden {SCOPE} {FORCE}",
                       layer="quality", trigger_rule=NONE_FAILED, pool="lc214_llm", timeout_min=420)
     retention = script("trace_retention", "pipelines.lc214.trace", "--prune 90", layer="ctrl",
                        trigger_rule=NONE_FAILED, timeout_min=5)
