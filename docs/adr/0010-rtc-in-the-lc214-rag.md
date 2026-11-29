@@ -1,7 +1,7 @@
 # ADR 0010 — The LC 214 RAG reads the cClassTrib reference (RTC) through the bridge
 
-**Status:** proposed (2026-11-29). Levels 1 and 2 are the plan of work; level 3 is deferred until 1 and 2 are
-measured. Nothing is implemented yet.
+**Status:** accepted (2026-11-29). Levels 1 and 2 are the plan of work, one PR each; level 3 is deferred until 1
+and 2 are measured.
 
 ## Context
 
@@ -33,8 +33,9 @@ is its own PR with its golden cases and baselines, judged by the gate of ADR 000
 
 ### Level 1 — reverse panel (SQL only, no LLM, no change to the answer)
 
-Under "Fundamentos", the chat lists the classifications whose official reference resolves to a cited provision
-(or to one inside it): code, description, group (IBSCBS | IS), reduction and validity, from `rtc.br_cclasstrib_lc214`
+Under "Fundamentos", the chat lists the classifications whose official reference resolves to a cited provision,
+to one inside it, or to the provision that contains it (each row says which: the table may point at a whole
+article the answer cites one paragraph of): code, description, group (IBSCBS | IS), reduction and validity, from `rtc.br_cclasstrib_lc214`
 and `rtc.rtc_percentual_reducao`, current rows only. The answer, the prompt and the barriers do not change, so the
 answer gate is untouched; the panel is a read of the database after the answer, like the provision links today.
 

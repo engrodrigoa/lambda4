@@ -146,7 +146,7 @@ Regra de acesso: sempre usar o IP/nome Tailscale, nunca o IP da LAN.
   tests run against the local Postgres inside rolled-back transactions; `LC214_TEST_DSN=` turns them off).
 - Models: chosen by measurement on this CPU (ADR 0008; GTX 760 Kepler is not usable by Ollama): see the ADR for the
   sweep; `RAG_EMBEDDING_MODEL` / `LC214_GEN_MODEL` defaults live in code.
-- RTC in the RAG (ADR 0010, proposed 2026-11-29, not implemented): the RAG reads the RTC only through the bridge
+- RTC in the RAG (ADR 0010, accepted 2026-11-29): the RAG reads the RTC only through the bridge
   (`ai.rtc_lc214_fundamento`) and the `rtc.*` views. Level 1 = reverse panel under Fundamentos (SQL, no LLM);
   level 2 = route `rtc` (existing cClassTrib code -> facts + stored explanation, or bridge provisions as anchors
   for lc06; table facts are shown, never cited); level 3 = classification from a described operation (deferred).
