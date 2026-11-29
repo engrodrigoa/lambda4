@@ -10,6 +10,8 @@ def isolated_env(tmp_path, monkeypatch):
     monkeypatch.setenv("LAMBDA_AUDIT_ENABLED", "0")
     monkeypatch.setenv("LAMBDA_METRICS_ENABLED", "0")
     monkeypatch.setenv("LAMBDA_OTEL_ENABLED", "0")
+    monkeypatch.setenv("LLM_USAGE_RECORD", "0")          # nor ai.llm_call / ai.lc214_trace (tests that need it set it)
+    monkeypatch.setenv("LC214_TRACE_RECORD", "0")
     monkeypatch.setenv("LAMBDA_LOG_DIR", str(tmp_path / "logs"))
     monkeypatch.setenv("LAMBDA_AUDIT_SPOOL_DIR", str(tmp_path / "spool"))
     monkeypatch.setenv("LAMBDA_RUN_ID", "manual__test")

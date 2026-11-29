@@ -1,0 +1,100 @@
+# lambda4 (ADR 0008): written from the dev report of the model sweep (answers/dev/668306c7e54a-dev-20261128T232801Z.json),
+# same fingerprint as the gated run. LC 214 answer baseline (ADR 0015, step 6b): the thresholds of the generate_answers gate, from a measured run.
+# Written by `lc06_generate --golden --dev --write-baseline`. Review it like a label change: a lower baseline
+# accepts a worse generator. Gate: refusal_accuracy and citation_recall may drop at most
+# LC214_GEN_TOLERANCE_CASES / n; false_answers may not grow at all. Text drift is recorded, never gated.
+gen_version: '5'
+measured_at: '2026-11-29T00:01:07Z'
+subset:
+- combined-01
+- content-01
+- content-02
+- content-03
+- external-01
+- no_answer-01
+- no_answer-02
+decision: model_text
+variant: answer_default
+model:
+  model: gemma4:26b-a4b-it-qat
+  digest: 2dd70431afed
+  prompt_version: 26212dfcf35f
+law_version: 688c11ab8f25
+verdict_digest: 5958c3cab239
+metrics:
+  fiscal:
+    n: 7
+    n_answerable: 5
+    n_abstain: 2
+    refusal_accuracy: 0.8571
+    answered: 4
+    false_refusals: 1
+    false_answers: 0
+    citation_validity: 1.0
+    citation_recall: 0.6
+    citation_recall_in_context: 1.0
+  formal:
+    n: 4
+    n_answerable: 4
+    n_abstain: 0
+    refusal_accuracy: 1.0
+    answered: 4
+    false_refusals: 0
+    false_answers: 0
+    citation_validity: 1.0
+    citation_recall: 0.75
+    citation_recall_in_context: 1.0
+verdicts:
+  content-01/fiscal:
+    answerable: true
+    cited_expected:
+    - lc214-2025:art-4
+    - lc214-2025:art-4:par-1
+    text_md5: 3bb439888dab
+  content-01/formal:
+    answerable: true
+    cited_expected:
+    - lc214-2025:art-4
+    - lc214-2025:art-4:par-1
+    - lc214-2025:art-5
+    text_md5: 5379278177a8
+  content-02/fiscal:
+    answerable: false
+    cited_expected: []
+    text_md5: fcc2cd7aa06d
+  content-02/formal:
+    answerable: true
+    cited_expected: []
+    text_md5: ab1c63c3b309
+  content-03/fiscal:
+    answerable: true
+    cited_expected: []
+    text_md5: 60ecec3c0f54
+  content-03/formal:
+    answerable: true
+    cited_expected:
+    - lc214-2025:art-6:inc-II
+    text_md5: cb3aa256d86c
+  no_answer-01/fiscal:
+    answerable: false
+    cited_expected: []
+    text_md5: 751cce670151
+  no_answer-02/fiscal:
+    answerable: false
+    cited_expected: []
+    text_md5: a1903cf5a20d
+  external-01/fiscal:
+    answerable: true
+    cited_expected:
+    - lc214-2025:art-9:par-3
+    text_md5: d979bbd55620
+  external-01/formal:
+    answerable: true
+    cited_expected:
+    - lc214-2025:art-9:par-3
+    text_md5: 583e7aa0b47a
+  combined-01/fiscal:
+    answerable: true
+    cited_expected:
+    - lc214-2025:art-6:inc-II
+    text_md5: 096f31f7ed28

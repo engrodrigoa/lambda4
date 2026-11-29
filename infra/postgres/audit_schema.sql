@@ -198,6 +198,11 @@ GRANT SELECT ON ALL TABLES IN SCHEMA audit TO grafana_ro;
 
 -- ================================================================ v2 (2026-10-21): Airflow link, health, table stats, traces
 ALTER TABLE audit.task_run ADD COLUMN IF NOT EXISTS airflow_task_id text;   -- Airflow task id (callbacks find the row)
+-- 2026-11-28 (ADR 0007): the LC 214 RAG adds two layers: `ai` (serving projections, embeddings, generation) and
+-- `quality` (contracts and gates that judge data or models: golden contract, retrieval and answer gates)
+ALTER TABLE audit.task_run DROP CONSTRAINT IF EXISTS task_run_layer_check;
+ALTER TABLE audit.task_run ADD CONSTRAINT task_run_layer_check
+    CHECK (layer IN ('landing','extract','bronze','silver','gold','serve','ctrl','other','ai','quality'));
 CREATE INDEX IF NOT EXISTS task_run_airflow_idx ON audit.task_run (run_id, airflow_task_id, attempt);
 
 -- ---------------------------------------------------------------- health_check: infra probes at the start of a run

@@ -20,3 +20,15 @@ target-version = "py312"
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "BLE"]
 ignore = ["B904"]
+
+[tool.ruff.lint.per-file-ignores]
+# Code ported from the datalabs portfolio (ADR 0007) keeps its formatting so the two can be diffed: long lines,
+# zip() without strict= and the broad excepts of best-effort observability writes are datalabs' style, not new code.
+"pipelines/lc214/*" = ["E501", "B905", "BLE001", "E731"]
+"pipelines/rtc/*" = ["E501", "B905", "BLE001"]
+"pipelines/commons/ai/*" = ["E501", "BLE001"]
+"tests/test_lc214_*.py" = ["E501", "B905", "E741"]
+"tests/test_rtc_*.py" = ["E501", "B905"]
+"tests/test_llm_usage.py" = ["E501"]
+"airflow/dags/dag_lc214.py" = ["E501"]     # the task table of the DAG's doc_md
+"airflow/dags/dag_rtc.py" = ["E501"]
