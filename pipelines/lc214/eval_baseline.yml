@@ -1,0 +1,53 @@
+# LC 214 retrieval baseline (ADR 0014): the thresholds of the lc05 gate, taken from a measured run.
+# Written by `python -m pipelines.lc214.lc05_eval --write-baseline`. Review it like a label change:
+# a lower baseline accepts a worse retriever. The gate fails a run below baseline - LC214_EVAL_TOLERANCE_CASES / n.
+eval_version: '1'
+measured_at: '2026-11-28T23:27:34Z'
+fingerprint:
+  law_version: 688c11ab8f25
+  parser_version: '2'
+  chunker_version: '1'
+  embedding_model: BAAI/bge-m3
+  golden_sha: 80f2f912218e
+  k: 5
+  retriever:
+    anchor_max_tokens: 2000
+    llm_tokens_per_word: 1.7
+    num_ctx: 6144
+    budget_margin: 0.2
+metrics:
+  fiscal:
+    n: 31
+    n_context: 33
+    success_at_k: 0.4194
+    hit_at_k: 0.7097
+    recall_at_k: 0.5699
+    mrr: 0.6398
+    context_recall: 0.7273
+    ci95:
+      success_at_k:
+      - 0.2642
+      - 0.5923
+      hit_at_k:
+      - 0.5341
+      - 0.839
+  formal:
+    n: 25
+    n_context: 25
+    success_at_k: 0.72
+    hit_at_k: 0.96
+    recall_at_k: 0.8667
+    mrr: 0.8433
+    context_recall: 0.9133
+    ci95:
+      success_at_k:
+      - 0.5242
+      - 0.8572
+      hit_at_k:
+      - 0.8046
+      - 0.9929
+paired:
+  cases: 25
+  fiscal_success_at_k: 0.4
+  formal_success_at_k: 0.72
+  gap: 0.32

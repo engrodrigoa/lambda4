@@ -26,3 +26,20 @@ tests:
             exp_annotations:
               summary: "anp_dbt has not started 40m 0s after anp_bronze.precos_raw was published"
               description: "Is the DAG anp_dbt paused or stuck? The chain stops here: audit.v_anp_cadeia (etapa, parada_ha_s) and Grafana 'ANP · Transformações dbt' > Cadeia."
+
+  # lc214_rag ran at t=0 and never again: quiet for 8 days, then LC214RagStale
+  - interval: 1h
+    input_series:
+      - series: 'lambda_pipeline_last_run_timestamp_seconds{job="lambda_pipeline",pipeline="lc214",task="_pipeline"}'
+        values: '0x240'
+    alert_rule_test:
+      - eval_time: 190h
+        alertname: LC214RagStale
+        exp_alerts: []
+      - eval_time: 200h
+        alertname: LC214RagStale
+        exp_alerts:
+          - exp_labels: {severity: warning, job: lambda_pipeline, pipeline: lc214, task: _pipeline}
+            exp_annotations:
+              summary: "lc214_rag has not run for 8d 8h 0m 0s"
+              description: "The retrieval and answer gates have not judged anything since. Is the DAG paused, or the datalake disk unmounted (preflight)?"

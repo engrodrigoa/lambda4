@@ -115,6 +115,38 @@ Regra de acesso: sempre usar o IP/nome Tailscale, nunca o IP da LAN.
   `anp_app` lambda -> anp_app_ro over the socket, `infra/postgres/anp_app_role.sql` +
   `install_anp_app_peer_map.sh`; SELECT only on the two marts via dbt `grants`, read-only session).
 
+## Project 3 — LC 214 legislation RAG + classe tributária (decisions 2026-11-28, ADRs 0007-0009)
+- Study version, at full scale, of the datalabs LC 214 RAG and RTC projects (portfolio stays lean; lambda4 goes
+  further). Code ported, formatting kept (diffable with datalabs): `pipelines/lc214/`, `pipelines/rtc/`,
+  `pipelines/commons/ai/` (embeddings with per-model profiles, context sync, llm_usage, psycopg2 `db`).
+  Glue to lambda4 observability: `pipelines/commons/step.py` (`current_step()` -> TaskRun) and
+  `pipelines/commons/run_script.py` (runs a datalabs-style CLI as a TaskRun; exit 99 -> SKIPPED + `skip_reason`).
+- venv `~/.envs/env-ai` (torch CPU, sentence-transformers, psycopg2, streamlit). HF cache `HF_HOME=/mnt/datalake/models/hf`
+  (tasks run `HF_HUB_OFFLINE=1`: download models on purpose with `huggingface_hub.snapshot_download(allow_patterns=...)`;
+  the `hf download` CLI takes ONE pattern per `--include`). Ollama models in `/mnt/datalake/models/ollama`.
+- Lake: `LC214_LAKE=file:///mnt/datalake/lake` (landing/bronze/silver/lc214, landing/rtc). DDL:
+  `infra/postgres/lc214_schema.sql` (schema `ai`: lc214_dispositivo/artigo/chunk, llm_call, lc214_trace) and
+  `infra/postgres/rtc_schema.sql` (ref_rtc, ctrl.rtc_carga, ai.rtc_*); RTC typed layer = views `pipelines/rtc/views.sql`
+  (no dbt, no NF-e here). audit.task_run layers `ai` and `quality` added.
+- DAGs: `lc214_rag` (`airflow/dags/dag_lc214.py`, Mon 06:40; preflight -> lc01..lc04 -> health_checks (BLOCK parity by
+  hash) -> lc05 gate -> lc06 gate (`golden_scope` dev|full) -> trace_retention -> finalize; pool `lc214_llm` = 1) and
+  `rtc_ref` (`dag_rtc.py`, daily 06:20 or asset `lambda://lc214/serving/dispositivos`). Assets in `commons/assets.py`.
+- Gates: lc05 checks the baseline fingerprint and counts cases (+ Wilson CI); lc06 counts cases, gates `answered`,
+  refusal-collapse rule. Baselines `pipelines/lc214/eval_baseline.yml` / `answer_baseline.yml`, rewritten with
+  `--write-baseline` in the same change; `baseline_ratchet.py` refuses a lowered baseline without PR label
+  `baseline-lowered`. Golden set `law_version` 688c11ab8f25 (review log in the YAML).
+- One trace per answer `ai.lc214_trace` (golden run, CLI `python -m pipelines.lc214.lc06_generate "pergunta"`, chat);
+  `python -m pipelines.lc214.trace --last 10`. Chat: `apps/lc214_chat` (service `lc214-chat`, 127.0.0.1:8502, on demand).
+- Grafana: `LC 214 · Saúde do RAG` (lambda4-lc214-health), `LC 214 · Qualidade do RAG` (lambda4-lc214-quality).
+  Alerts `LC214RagStale`, `LC214GateFailed` (Prometheus rules).
+- CI gate (ADR 0009): `.github/workflows/lc214-gate.yml` (`unit` hosted; `gate` self-hosted on lambdaserver, off until
+  repo variable `LC214_SELF_HOSTED=true`, runner per `infra/github-runner/README.md`); by hand:
+  `scripts/lc214_ci_gate.sh [--answers]` (database `lambda_ci`, temp lake, pipeline `lc214_ci`).
+- Tests: `~/.envs/env-ai/bin/python -m pytest tests/test_lc214_* tests/test_rtc_* tests/test_llm_usage.py` (database
+  tests run against the local Postgres inside rolled-back transactions; `LC214_TEST_DSN=` turns them off).
+- Models: chosen by measurement on this CPU (ADR 0008; GTX 760 Kepler is not usable by Ollama): see the ADR for the
+  sweep; `RAG_EMBEDDING_MODEL` / `LC214_GEN_MODEL` defaults live in code.
+
 ## Model policy (set by the owner)
 - Use **Opus 5.5** to write/generate code (precision); **Sonnet 5.5** for general discussion and planning (token economy). Prioritize Opus 5.5 when in doubt about code correctness.
 
@@ -178,7 +210,7 @@ Regra de acesso: sempre usar o IP/nome Tailscale, nunca o IP da LAN.
 - Postgres for DBeaver: role `dbeaver_ro` (read-only: `audit`, `analytics`, `analytics_elementary` in db `lambda`); the owner sets its password with `sudo -u postgres psql -c "\password dbeaver_ro"`. Never paste passwords in chat or git. `lambda` is superuser (peer auth on the server).
 - Manual control from DBeaver (2026-11-08): role `lambda_rw` (`infra/postgres/lambda_rw.sql`, idempotent): DML on `ctrl` + `audit`, SELECT on the anp_*/analytics schemas, no DDL/TRUNCATE, not superuser; lock_timeout 10 s, idle-in-transaction 10 min, statement 15 min. Password only in `~/.config/lambda/secrets/pg_lambda_rw_password` (600). Prefer `UPDATE ... SET download_status/bronze_status = 'PENDING'` over DELETE in `ctrl.source_file`.
 - DBeaver: use its SSH tab (host `lambdaserver`, user `lambda`) -> Postgres `127.0.0.1:5432`, db `lambda`.
-- One tunnel for the UIs: `ssh -N -L 8080:127.0.0.1:8080 -L 3000:127.0.0.1:3000 -L 8088:127.0.0.1:8088 -L 4040:127.0.0.1:4040 -L 18080:127.0.0.1:18080 -L 5433:127.0.0.1:5432 -L 10000:127.0.0.1:10000 -L 8501:127.0.0.1:8501 lambda@lambdaserver` (8501 = ANP Streamlit).
+- One tunnel for the UIs: `ssh -N -L 8080:127.0.0.1:8080 -L 3000:127.0.0.1:3000 -L 8088:127.0.0.1:8088 -L 4040:127.0.0.1:4040 -L 18080:127.0.0.1:18080 -L 5433:127.0.0.1:5432 -L 10000:127.0.0.1:10000 -L 8501:127.0.0.1:8501 -L 8502:127.0.0.1:8502 lambda@lambdaserver` (8501 = ANP Streamlit, 8502 = LC 214 chat).
 - Reading Delta: `pipelines/commons/lake.py` -> `duckdb_lake()` gives DuckDB views with the metastore names (`rfb_bronze.*`, `ctrl.*`, `audit.quarantine`) over `delta_scan`; Spark (`build_spark(..., master="local[4]")`) for history/time travel/CDF. Notebook: `notebooks/rfb_bronze_explore.ipynb`, kernel **Python (lambda-data)**. Commit notebooks WITHOUT outputs (they contain cadastral data).
 - Bronze lives in SeaweedFS S3 `s3://bronze/rfb/<entity>/` (Delta: `_delta_log/` + `_ref_month=YYYYMM/*.zstd.parquet`), physically under `/mnt/datalake/seaweedfs`.
 

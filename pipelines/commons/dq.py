@@ -78,6 +78,20 @@ SEVERITY: dict[str, Severity] = {
     "bronze.empty_records": Severity.WARN,              # all-blank records (CSV footer) quarantined as empty_record
     "preflight.postgres": Severity.BLOCK,               # data database reachable and its schemas exist
     "preflight.source_reachable": Severity.WARN,        # source page answers (discover fails anyway if not)
+    # LC 214 RAG (pipelines/lc214/health.py, ADR 0007): the serving projections are the lake's current version...
+    "lc214.serving_content_parity": Severity.BLOCK,     # ai.lc214_dispositivo == silver by hash of (id, row_hash)
+    "lc214.serving_single_version": Severity.BLOCK,     # one (law, parser) version served
+    "lc214.vector_parity": Severity.BLOCK,              # chunk ids in pgvector == chunks.parquet
+    "lc214.vector_same_law": Severity.BLOCK,            # vectors and provisions of one law version, one model
+    # ... and the controls themselves ran (a skipped gate must not look green)
+    "lc214.retrieval_gate_liveness": Severity.WARN,     # last lc05 verdict <= LC214_GATE_LIVENESS_DAYS
+    "lc214.answer_gate_liveness": Severity.WARN,        # last lc06 verdict (or up to date) <= the same
+    "lc214.llm_usage_recorded": Severity.WARN,          # every LLM call of the last generation in ai.llm_call
+    "lc214.traces_recorded": Severity.WARN,             # every phrasing of the last generation in ai.lc214_trace
+    # LC 214 preflight
+    "preflight.ollama": Severity.WARN,                  # Ollama answers and has the generation model (else lc06 skips)
+    "preflight.embedding_model_cached": Severity.BLOCK, # the embedding model is in the HF cache (tasks run offline)
+    "preflight.pgvector": Severity.BLOCK,               # extension vector + the ai schema tables exist
 }
 
 

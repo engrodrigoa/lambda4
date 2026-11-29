@@ -1,0 +1,29 @@
+# LC 214 chat (lambda4 apps/lc214_chat, ADR 0007). On demand: sudo systemctl start|stop lc214-chat
+# Install: sudo install -m 0644 infra/systemd/lc214-chat.service /etc/systemd/system/ && sudo systemctl daemon-reload
+# Localhost only (SSH tunnel -L 8502:127.0.0.1:8502). Needs postgresql + ollama; writes ai.lc214_trace / ai.llm_call
+# as `lambda` over the socket (peer auth, no password). The embedding model loads once per process (~1-3 GB RAM).
+[Unit]
+Description=LC 214 chat over the RAG (Streamlit, lambda4)
+After=network.target postgresql.service ollama.service
+Wants=postgresql.service ollama.service
+RequiresMountsFor=/mnt/datalake
+
+[Service]
+Type=simple
+User=lambda
+Group=lambda
+WorkingDirectory=/home/lambda/lambda4
+Environment=HF_HOME=/mnt/datalake/models/hf
+Environment=HF_HUB_OFFLINE=1
+Environment=HF_HUB_DISABLE_TELEMETRY=1
+Environment=TOKENIZERS_PARALLELISM=false
+Environment=LC214_LAKE=file:///mnt/datalake/lake
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/home/lambda/.envs/env-ai/bin/streamlit run apps/lc214_chat/app.py --server.port 8502 --server.address 127.0.0.1 --server.headless true --browser.gatherUsageStats false
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

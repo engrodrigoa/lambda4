@@ -1,0 +1,84 @@
+# LC 214 RAG quality gate on pull requests (lambda4 ADR 0009).
+#
+#   unit  GitHub-hosted: ruff + the unit tests of the RAG, the RTC bridge and the chat (no database, no model).
+#   gate  self-hosted on lambdaserver: the database tests against the real Postgres + pgvector (datalabs audit C1)
+#         and scripts/lc214_ci_gate.sh - the code of the PR re-chunks the law into the isolated database lambda_ci and
+#         the retrieval gate (lc05) judges it against eval_baseline.yml; the baseline ratchet refuses a lowered
+#         baseline without the PR label `baseline-lowered`. The answer gate (lc06, the LLM on CPU, ~1 h) runs when the
+#         PR carries the label `gate:answers` or on a manual dispatch.
+#
+# The gate job stays OFF until the repository variable LC214_SELF_HOSTED is "true" (set it after registering the
+# runner: infra/github-runner/README.md). Fork PRs never reach the self-hosted runner: the job only runs for branches of
+# this repository (a public repo + a self-hosted runner would otherwise run strangers' code on the lab machine).
+name: lc214-gate
+
+on:
+  pull_request:
+    paths:
+      - "pipelines/lc214/**"
+      - "pipelines/rtc/**"
+      - "pipelines/commons/ai/**"
+      - "pipelines/commons/step.py"
+      - "pipelines/commons/run_script.py"
+      - "apps/lc214_chat/**"
+      - "infra/postgres/lc214_schema.sql"
+      - "scripts/lc214_ci_gate.sh"
+      - "tests/test_lc214_*.py"
+      - ".github/workflows/lc214-gate.yml"
+    types: [opened, synchronize, reopened, labeled]
+  workflow_dispatch:
+    inputs:
+      answers:
+        description: "also run the answer gate (lc06 dev subset, ~1 h of CPU)"
+        type: boolean
+        default: false
+
+concurrency:
+  group: lc214-gate-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: install
+        run: pip install polars pyyaml psycopg2-binary "psycopg[binary]" requests pytest ruff
+      - name: ruff
+        run: ruff check pipelines/lc214 pipelines/rtc pipelines/commons apps/lc214_chat scripts tests
+      - name: unit tests (database tests skip without Postgres)
+        env:
+          LC214_TEST_DSN: ""
+        run: >
+          pytest -q -rs tests/test_lc214_*.py tests/test_rtc_*.py tests/test_llm_usage.py
+          tests/test_rag_context_sync.py tests/test_lc214_chat.py
+
+  gate:
+    needs: unit
+    if: >
+      vars.LC214_SELF_HOSTED == 'true' &&
+      (github.event_name == 'workflow_dispatch' ||
+       github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: [self-hosted, linux, lambdaserver]
+    timeout-minutes: 120
+    concurrency:
+      group: lc214-gate-machine          # one gate at a time on the 8 threads of the lab
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0                 # the ratchet reads origin/master's baselines
+      - name: database tests on the real Postgres + pgvector
+        run: ~/.envs/env-ai/bin/python -m pytest -q -rs tests/test_lc214_*.py tests/test_rtc_*.py tests/test_llm_usage.py
+      - name: quality gate (lc05, and lc06 with gate:answers)
+        env:
+          GITHUB_HEAD_REF: ${{ github.head_ref || github.ref_name }}
+          LC214_ALLOW_LOWER: ${{ contains(github.event.pull_request.labels.*.name, 'baseline-lowered') && '1' || '0' }}
+        run: >
+          scripts/lc214_ci_gate.sh
+          ${{ (inputs.answers || contains(github.event.pull_request.labels.*.name, 'gate:answers')) && '--answers' || '' }}
