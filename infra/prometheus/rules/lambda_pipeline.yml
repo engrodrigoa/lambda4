@@ -60,6 +60,21 @@ groups:
         annotations:
           summary: "{{ $labels.consumer }} has not started {{ $value | humanizeDuration }} after {{ $labels.asset }} was published"
           description: "Is the DAG {{ $labels.consumer }} paused or stuck? The chain stops here: audit.v_anp_cadeia (etapa, parada_ha_s) and Grafana 'ANP · Transformações dbt' > Cadeia."
+      # LC 214 RAG (ADR 0007): the weekly DAG runs the gates even when the law did not change; no run for 8 days
+      # means the gates stopped judging. Fires from the Pushgateway's last value, so it keeps firing when the
+      # scheduler itself is down (the alert does not live inside what it watches, datalabs audit O3).
+      - alert: LC214RagStale
+        expr: time() - lambda_pipeline_last_run_timestamp_seconds{job="lambda_pipeline", pipeline="lc214"} > 8 * 86400
+        labels: {severity: warning}
+        annotations:
+          summary: "lc214_rag has not run for {{ $value | humanizeDuration }}"
+          description: "The retrieval and answer gates have not judged anything since. Is the DAG paused, or the datalake disk unmounted (preflight)?"
+      - alert: LC214GateFailed
+        expr: lambda_task_success{job="lambda_pipeline", pipeline="lc214", task=~"evaluate_retrieval|generate_answers|golden_contract|health_checks"} == 0
+        labels: {severity: critical}
+        annotations:
+          summary: "LC 214 quality gate {{ $labels.task }} failed"
+          description: "A label, a store or a model regressed against its committed baseline. Grafana 'LC 214 · Qualidade do RAG'; the regression is the event lc214_eval_regression / lc214_gen_regression in Loki."
   - name: lambda-airflow
     rules:
       - alert: AirflowSchedulerStalled
