@@ -99,7 +99,9 @@ Regra de acesso: sempre usar o IP/nome Tailscale, nunca o IP da LAN.
   `fct_preco_diario` (posto x produto x dia, 31.6 M rows, incremental by month, conflicts -> avg/min/max/qt_precos,
   `fl_preco_suspeito` kept), serving `ag_preco_posto_atual` (last + previous price, 18 months) and
   `ag_preco_municipio_diario` (sum + count for exact roll-ups) for Streamlit, `ag_preco_semanal_uf` for Grafana/BI.
-  Full build 11.5 min, PASS=48; incremental no-op 15 s.
+  Full build 11.5 min, PASS=48; incremental no-op 15 s. Sync fact x rebuilt dim (2026-11-29): post_hook
+  `anp_repair_fct_posto_sk` re-keys stale `posto_sk` over the whole fact (`_posto_sk_repaired_at`, ~17 s); test
+  `assert_gold_fato_posto_vigente` (exists + covers the day) replaced the `relationships` on posto_sk.
 - Chain tracing (PR E, 2026-11-08, `pipelines/commons/chain.py`; DAGs stay chained by assets, no master DAG): the
   bronze success callback starts the chain; `anp_dbt`/`anp_dbt_gold` have `chain_start` (origin from
   `triggering_asset_events`: event `extra.chain_origins`, else the producer run; manual run = own origin) ->

@@ -114,6 +114,19 @@ Serving marts exclude suspicious prices; the fact keeps them flagged. Tests: gra
 fact → dims, SCD2 without overlap/gap and exactly one current version per CNPJ, silver → fact and fact → mart
 reconciliation (rows and summed price). Full build 11.5 min (fact 5.7 min); incremental with no new data: 15 s.
 
+**Keeping the fact in sync with the rebuilt `dim_posto`** (2026-11-29). The dim is rebuilt from each CNPJ's whole
+timeline, so new data can reshape *past* versions; the fact is incremental by month and kept the old keys in the
+months it did not rebuild. Seen on the weekly loads (gold failed from 2026-11-22: 473, then 1,514 rows, 6 CNPJs,
+63 months), two triggers:
+* a trailing BRANCA stretch gets smoothed when the brand comes back (IPIRANGA → BRANCA from 2024-11 → one IPIRANGA
+  week in 2026-11: the 23-month BRANCA version merged into the IPIRANGA one);
+* a GLP-only reseller starts selling fuel: attributes switch to the fuel rows and the first version's start moves.
+
+The fact's post_hook `anp_repair_fct_posto_sk` re-keys, over the **whole** fact, every CNPJ with a key that no longer
+exists, does not cover the day or is NULL (~17 s on 31.7 M rows) and stamps `_posto_sk_repaired_at`. The singular
+test `assert_gold_fato_posto_vigente` (whole base, ~22 s) checks existence **and** validity, replacing the
+`relationships` test, which could not see an existing key pointing at the wrong version.
+
 ## 6. Observability
 
 **Grafana dashboard `lambda4-anp` — "ANP · Pipeline health & survey batches"** (folder *Lambda4*, built by
