@@ -315,8 +315,9 @@ CREATE TABLE IF NOT EXISTS audit.pipeline_chain (
 CREATE INDEX IF NOT EXISTS pipeline_chain_run_idx ON audit.pipeline_chain (dag_id, run_id);
 CREATE INDEX IF NOT EXISTS pipeline_chain_started_idx ON audit.pipeline_chain (started_at DESC);
 
--- ANP: one row per chain, bronze load -> silver run (anp_dbt) -> gold run (anp_dbt_gold); the latest run per hop
--- when a hop was re-run for the same origin. A manual silver/gold run starts its own chain (no bronze columns).
+-- ANP: one row per chain, bronze load (anp_bronze) -> silver run (anp_silver) -> gold run (anp_gold); the latest
+-- run per hop when a hop was re-run for the same origin. A manual silver/gold run starts its own chain (no bronze
+-- columns).
 CREATE OR REPLACE VIEW audit.v_anp_cadeia AS
 WITH hop AS (
     SELECT c.*, r.status, r.finished_at,
@@ -324,7 +325,7 @@ WITH hop AS (
                               ORDER BY coalesce(c.started_at, c.emitted_at) DESC) AS rn
     FROM audit.pipeline_chain c
     LEFT JOIN audit.pipeline_run r ON r.run_id = c.run_id
-    WHERE c.origin_dag_id IN ('anp_pipeline', 'anp_dbt', 'anp_dbt_gold')
+    WHERE c.origin_dag_id IN ('anp_bronze', 'anp_silver', 'anp_gold')   -- renamed 2026-11-29: anp_dag_rename.sql
 ),
 origem AS (
     SELECT DISTINCT origin_dag_id, origin_run_id FROM hop
@@ -373,11 +374,11 @@ SELECT o.origin_dag_id,
        greatest(b.started_at, b.emitted_at, s.started_at, s.emitted_at, g.started_at, g.emitted_at) AS ultima_atividade
 FROM origem o
 LEFT JOIN hop b ON b.origin_dag_id = o.origin_dag_id AND b.origin_run_id = o.origin_run_id
-               AND b.dag_id = 'anp_pipeline' AND b.rn = 1
+               AND b.dag_id = 'anp_bronze' AND b.rn = 1
 LEFT JOIN hop s ON s.origin_dag_id = o.origin_dag_id AND s.origin_run_id = o.origin_run_id
-               AND s.dag_id = 'anp_dbt' AND s.rn = 1
+               AND s.dag_id = 'anp_silver' AND s.rn = 1
 LEFT JOIN hop g ON g.origin_dag_id = o.origin_dag_id AND g.origin_run_id = o.origin_run_id
-               AND g.dag_id = 'anp_dbt_gold' AND g.rn = 1;
+               AND g.dag_id = 'anp_gold' AND g.rn = 1;
 
 GRANT SELECT ON ALL TABLES IN SCHEMA audit TO grafana_ro;
 GRANT SELECT ON ALL TABLES IN SCHEMA audit TO dbeaver_ro;

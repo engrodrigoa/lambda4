@@ -54,8 +54,11 @@ Regra de acesso: sempre usar o IP/nome Tailscale, nunca o IP da LAN.
 - Source: ANP portal page "Série Histórica de Preços de Combustíveis e de GLP" (224 files, ~5.4 GB, ~40 M rows:
   semestral ca/glp since 2004, mensal diesel-gnv/gasolina-etanol/glp since 2023, semanal last 4 weeks). One 16-column
   layout; some semesters are ZIPs (one behind a `.csv` name); irregular monthly/GLP names; gov.br throttles bursts.
-- Flow: `anp00_preflight -> anp01_discover -> anp02_download -> anp03_bronze -> finalize`, DAG `anp_pipeline`
-  (`airflow/dags/dag_anp.py`, daily 08:00 BRT, created PAUSED; **the owner runs it**). No Spark, no SeaweedFS.
+- One DAG per layer, chained by assets (renamed 2026-11-29 from anp_pipeline/anp_dbt/anp_dbt_gold; history ids migrated
+  by `infra/postgres/anp_dag_rename.sql`): `anp_bronze` -> `anp_silver` -> `anp_gold` (UI names "ANP 1/2/3 · ...").
+- Flow: `anp00_preflight -> anp01_discover -> anp02_download -> anp03_bronze -> finalize`, DAG `anp_bronze`
+  (`airflow/dags/dag_anp_bronze.py`, daily 08:00 BRT, created PAUSED; **the owner runs it**). No Spark, no SeaweedFS.
+  Preflight BLOCKs when the landing path is not on its fstab disk (`/mnt/hdd1tb`; NTFS dirty -> runbook §7).
 - Landing: local `LANDING_URI` + `anp/<kind>/<product>/<label>__<sha12>.<csv|zip>` (immutable, every version kept).
 - Control: Postgres schema `ctrl` (`source_file` current state + `source_file_event` history; generic by `pipeline`)
   — exception to "ctrl = Delta" because the bronze load updates ctrl in the SAME transaction. `file_key` identity
@@ -80,7 +83,7 @@ Regra de acesso: sempre usar o IP/nome Tailscale, nunca o IP da LAN.
   `fl_preco_suspeito` = price outside [0.5, 2.0] x median of month x produto x UF), `anp_dq`
   (`dq_anp__carga_mes` funnel), `anp_ref` (seed `anp_produto_grupo`: group, unit, display order), `anp_gold` (next).
   Read grants: `infra/postgres/anp_dbt_grants.sql` + `+grants` (DBeaver uses role `dbeaver_ro`).
-  DAG `anp_dbt` (`airflow/dags/dag_anp_dbt.py`, Cosmos DbtDag, scheduled by asset `ANP_BRONZE` from
+  DAG `anp_silver` (`airflow/dags/dag_anp_silver.py`, Cosmos DbtDag, scheduled by asset `ANP_BRONZE` from
   `pipelines/commons/assets.py`; paused, the owner triggers). Git: branch + PR per step (`feat/...`).
   Silver 2026-11-08: ~31.6 M rows, 0 NULL in key/measure/location columns, 22 posto/produto/dia groups with 2 prices.
 - dbt observability (PR B, 2026-11-08): Elementary 0.26 in `dbt_lambda` (schema `anp_elementary`: every invocation,
@@ -89,10 +92,10 @@ Regra de acesso: sempre usar o IP/nome Tailscale, nunca o IP da LAN.
   batch = month x produto: avg/median/min/max/p01/p99/CV, suspicious prices, MoM median and stations change; tests
   judge only the last `anp_gate_janela_meses` months), `dq_anp__qualidade_lote_uf`, `dq_anp__precos_suspeitos`;
   weekly-window tests on `ctrl.source_file` (newest weekly file <= 21 days, no week gap). Grafana board
-  `lambda4-anp-dbt` ("ANP · Transformações dbt e qualidade"): end-to-end freshness/lag, Airflow anp_dbt + Elementary
-  runs/tests, funnel, quality gate, anp_dbt logs (Loki).
-- Gold (PR C, 2026-11-08, schema `anp_gold`, DAG `anp_dbt_gold` scheduled by asset `ANP_SILVER` emitted at the end
-  of `anp_dbt`; emits `ANP_GOLD`; shared Cosmos config `pipelines/commons/airflow_dbt.py`): `dim_calendario`,
+  `lambda4-anp-dbt` ("ANP · Transformações dbt e qualidade"): end-to-end freshness/lag, Airflow anp_silver + Elementary
+  runs/tests, funnel, quality gate, anp_silver logs (Loki).
+- Gold (PR C, 2026-11-08, schema `anp_gold`, DAG `anp_gold` scheduled by asset `ANP_SILVER` emitted at the end
+  of `anp_silver`; emits `ANP_GOLD`; shared Cosmos config `pipelines/commons/airflow_dbt.py`): `dim_calendario`,
   `dim_produto` (natural key), `dim_municipio` (md5 uf|municipio, 901), `dim_posto` SCD2 derived from the collection
   timeline (147,349 versions / 87,058 CNPJs; attributes from fuel rows, GLP-only resellers = `revenda_glp`; a BRANCA
   stretch between two stretches of the same brand is a source omission and inherits the brand),
@@ -103,7 +106,7 @@ Regra de acesso: sempre usar o IP/nome Tailscale, nunca o IP da LAN.
   `anp_repair_fct_posto_sk` re-keys stale `posto_sk` over the whole fact (`_posto_sk_repaired_at`, ~17 s); test
   `assert_gold_fato_posto_vigente` (exists + covers the day) replaced the `relationships` on posto_sk.
 - Chain tracing (PR E, 2026-11-08, `pipelines/commons/chain.py`; DAGs stay chained by assets, no master DAG): the
-  bronze success callback starts the chain; `anp_dbt`/`anp_dbt_gold` have `chain_start` (origin from
+  bronze success callback starts the chain; `anp_silver`/`anp_gold` have `chain_start` (origin from
   `triggering_asset_events`: event `extra.chain_origins`, else the producer run; manual run = own origin) ->
   dbt -> `publish_*` (origins into the asset event extra) -> `chain_end` (only leaf, all_done, closes their
   `audit.pipeline_run` with `pipeline` = dag id, fails a failed run). `audit.pipeline_chain` (one row per origin x run)
@@ -257,4 +260,4 @@ Todos os serviços escutam em localhost; acesso remoto por **túnel SSH** (`lab 
 3. ~~Ajustes da 1ª execução real~~ — **feito em 2026-10-21** (ADR 0005, relatório `docs/learning/06`), a confirmar na próxima execução: (a) silver: tipagem sem regex por passo (73 → 34 µs/linha, saída idêntica) + dedup numa única window + 192 partições de shuffle; medido local: trecho do dedup 338 → 182 s (×5,56 ≈ 32 → ~17 min no real) → `estabelecimentos.silver` esperado 53 → ~38 min; (b) optimized writes no silver/gold (~256 MiB por arquivo; local: 5 × 185 MB em vez de 35 × 27 MB, sem custo extra) + `rfb06 --optimize auto` (só tabelas com ≥ 8 arquivos e média < 64 MiB; min/maxFileSize 64/256 MiB) → `maintenance` esperado 69 → ~10–15 min; (c) `spark.ui.showConsoleProgress=false` padrão em `build_spark`; (d) métricas do Airflow via `OTEL_EXPORTER_OTLP_METRICS_*`/`OTEL_METRICS_EXPORTER` (nomes `airflow_*` e `job="airflow"` iguais, dashboards validados), Airflow reiniciado → `service.name=airflow` conferido no Tempo (via bootstrap de tracing do Airflow; a árvore da DAG aparece na próxima execução).
 4. CI (rodar `pytest` e `ruff` a cada push) depois do primeiro pipeline completo validado.
 5. Backfill de meses anteriores: silver só aceita meses em ordem a partir do primeiro carregado (reconstruir para começar mais cedo).
-6. ANP (projeto 2): aplicar `infra/postgres/anp_schema.sql`, primeira execução pequena à mão (runbook `docs/architecture-anp.md` §7), depois a carga completa pela DAG `anp_pipeline`; projeto dbt silver/gold e Streamlit (`env-app`, papel `streamlit_ro`) feitos pelo dono.
+6. ANP (projeto 2): aplicar `infra/postgres/anp_schema.sql`, primeira execução pequena à mão (runbook `docs/architecture-anp.md` §7), depois a carga completa pela DAG `anp_bronze`; projeto dbt silver/gold e Streamlit (`env-app`, papel `streamlit_ro`) feitos pelo dono.

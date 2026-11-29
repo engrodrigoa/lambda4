@@ -44,7 +44,7 @@ models:
       +materialized: table
       +tags: ['anp', 'gold']
   # Elementary (package): every dbt invocation (each Cosmos task included) records its run and test results here;
-  # Grafana reads them. Create/upgrade the tables with `dbt run -s elementary` (not part of the anp_dbt DAG).
+  # Grafana reads them. Create/upgrade the tables with `dbt run -s elementary` (not part of the anp_silver DAG).
   elementary:
     +schema: anp_elementary
     +grants:

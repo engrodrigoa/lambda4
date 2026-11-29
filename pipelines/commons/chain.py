@@ -1,4 +1,4 @@
-"""Chain tracing across asset-scheduled DAGs (e.g. anp_pipeline -> anp_dbt -> anp_dbt_gold).
+"""Chain tracing across asset-scheduled DAGs (e.g. anp_bronze -> anp_silver -> anp_gold).
 
 Airflow links an asset-triggered run to the events that triggered it, but only one hop back and only inside its own
 metadata database. This module carries the ORIGIN of a chain (the run that started it, normally a bronze load)
