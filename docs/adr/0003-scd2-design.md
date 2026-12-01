@@ -32,3 +32,34 @@ every month (no change feed). Profile of 2026-09: estabelecimentos and simples h
 * Type 1 overwrites are not reverted by a rollback (by definition they keep no history).
 * Full-table MERGE each month: cost grows with the history; liquid clustering / Z-order on `_key` are the next lever
   if MERGE time becomes a problem (measure first: `audit.task_run`, Spark UI).
+
+## Amendment — loading many months safely (2026-11-30)
+
+A review before the first multi-month load reproduced three failures (tests in `tests/spark/test_scd2.py`,
+`tests/test_commons.py`, `tests/test_rfb_month_guard.py`):
+
+1. **Any month could become the baseline.** With silver empty, the first month to reach it was accepted. If 2026-07
+   failed with 2026-08 queued, 2026-08 became the baseline and 2026-07 was refused forever, possibly for only some
+   entities.
+2. **A retry could get stuck.** A crash between the MERGE and the update of `lambda.scd2.last_month` made the retry's
+   rollback refuse the month.
+3. **The history could be silently wrong.** A crash between the rollback's DELETE and UPDATE left closed versions
+   closed. The retry then inserted the changed keys as `NEW` instead of `CHANGED`, and the gold change log showed them
+   as `INCLUSAO`. `silver.current_rows_match_source` still passed, because the number of current rows was right.
+
+Decisions:
+
+* The baseline is explicit: `RFB_START_MONTH` (default **2026-07**, owner decision). The rule lives in
+  `pipelines/rfb/month_order.py`; `--allow-gap` never moves the baseline.
+* `rfb00_preflight --ref-month M` applies the same rule to the 4 SCD2 entities together (BLOCK
+  `preflight.month_order`) before anything is downloaded. If one entity is behind, the next month stops for all.
+* The table property `lambda.scd2.pending_month` is committed before the first change of a month and cleared in the
+  same commit that updates `lambda.scd2.last_month`. `scd2.prepare_month` undoes the month when it finds any trace of
+  it; `apply_month` refuses to run while a month is pending, or on a month already applied. The watermark becomes
+  RUNNING before the rollback, not after it.
+* The DAG has no default `ref_month`. `refresh_atual=false` skips the `*_atual` tables on intermediate backfill months;
+  maintenance uses `none_failed_min_one_success`, so the VACUUM still runs.
+
+Still unmeasured: the second-month MERGE at full scale (run time, spill, disk), and how many new versions come only
+from the order of `cnae_fiscal_secundaria` or from `faixa_etaria`. Review both after 2026-08, before loading 2026-09.
+The source publishes 2023-05 to 2026-11 (checked 2026-11-30); starting earlier means rebuilding silver.

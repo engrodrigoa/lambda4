@@ -32,6 +32,7 @@ from pipelines.commons.settings import get_settings
 from pipelines.commons.task import TaskRun, TaskSkipped, run_task
 from pipelines.rfb import source
 from pipelines.rfb.contract import EXPECTED_FILES
+from pipelines.rfb.month_order import start_month
 
 PIPELINE = "rfb"
 TASK_ID = "rfb01_download"
@@ -59,7 +60,7 @@ def resolve_ref_month(arg: str | None, ctrl: CtrlStore) -> RefMonth:
     last = ctrl.last_downloaded(PIPELINE)
     if last:
         return RefMonth.parse(last).next()
-    return RefMonth.parse(get_settings().get("RFB_START_MONTH", "2026-09"))
+    return start_month()
 
 
 def download_month(task: TaskRun, ref: RefMonth, *, ctrl: CtrlStore, month_dir: Path, landing_uri: str,

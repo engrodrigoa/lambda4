@@ -117,12 +117,26 @@ def test_params_and_metrics_may_reuse_reserved_names():
 
 
 def test_silver_month_order_decisions():
-    from pipelines.rfb.rfb04_silver import decide_order
+    from pipelines.rfb.month_order import decide_order
 
     m = RefMonth(2026, 9)
-    assert decide_order(None, m, False) == "apply"
-    assert decide_order(202608, m, False) == "apply"
-    assert decide_order(202609, m, False) == "reapply"
-    assert decide_order(202607, m, False).startswith("block:gap")
-    assert decide_order(202607, m, True) == "apply"
-    assert decide_order(202610, m, False).startswith("block:past")
+    start = RefMonth(2026, 7)
+    assert decide_order(202608, m, start=start) == "apply"
+    assert decide_order(202609, m, start=start) == "reapply"
+    assert decide_order(202607, m, start=start).startswith("block:gap")
+    assert decide_order(202607, m, True, start=start) == "apply"
+    assert decide_order(202610, m, start=start).startswith("block:past")
+
+
+def test_only_the_start_month_can_be_the_baseline(monkeypatch):
+    """Silver empty, 2026-07 failed, 2026-08 already queued: 2026-08 must not become the first month."""
+    from pipelines.rfb.month_order import decide_order, start_month
+
+    start = start_month()
+    assert start == RefMonth(2026, 7)
+    assert decide_order(None, start, start=start) == "apply"
+    for other in (start.prev(), start.next(), RefMonth(2026, 9)):
+        assert decide_order(None, other, start=start).startswith("block:baseline")
+        assert decide_order(None, other, True, start=start).startswith("block:baseline")     # --allow-gap too
+    monkeypatch.setenv("RFB_START_MONTH", "2023-05")
+    assert start_month() == RefMonth(2023, 5)

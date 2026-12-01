@@ -21,6 +21,8 @@ def spark(tmp_path_factory):
                .config("spark.sql.warehouse.dir", str(tmp_path_factory.mktemp("warehouse")))
                .config("spark.sql.shuffle.partitions", "2")
                .config("spark.default.parallelism", "2")
+               # Delta rebuilds its table snapshot after every commit, in 50 partitions by default
+               .config("spark.databricks.delta.snapshotPartitions", "2")
                .config("spark.ui.enabled", "false")
                .config("spark.sql.session.timeZone", "UTC")
                .getOrCreate())

@@ -23,8 +23,14 @@ One month M is applied with ONE atomic MERGE (the classic "staged union" pattern
 
 Rules the caller must respect (enforced by rfb04_silver with ctrl watermarks):
 * months are applied in order; the source has exactly one row per key (dedup BEFORE apply);
-* re-applying the LAST month first calls rollback(M), which deletes the versions born in M and re-opens the versions
+* call prepare_month(M) before apply_month(M): it undoes M when the table already holds it (a re-run of the LAST month)
+  or when an earlier attempt of M died half way. rollback(M) deletes the versions born in M and re-opens the versions
   M closed. Type-1 overwrites made by M are not reverted (type 1 keeps no history, by definition).
+
+Crash safety: the MERGE is atomic, but applying or undoing a month takes several Delta commits. The table property
+`lambda.scd2.pending_month` = M is committed BEFORE the first change and cleared in the same commit that updates
+`lambda.scd2.last_month`. Whatever the crash point, the next attempt sees the marker and undoes M completely; both
+rollback statements are idempotent, so undoing again from any intermediate state is safe.
 """
 from __future__ import annotations
 
@@ -101,18 +107,29 @@ def prepare_source(df, spec: Scd2Spec):
             .withColumn("t1_hash", hash_expr(spec.type1_cols)))
 
 
-LAST_MONTH_PROP = "lambda.scd2.last_month"   # the table records the last month it applied (self-describing)
+LAST_MONTH_PROP = "lambda.scd2.last_month"       # the last month the table applied completely (self-describing)
+PENDING_MONTH_PROP = "lambda.scd2.pending_month"  # month being applied or undone; empty = no change in progress
 
 
-def last_month(spark, spec: Scd2Spec) -> int | None:
-    rows = spark.sql(f"SHOW TBLPROPERTIES {spec.table}").collect()
-    props = {r["key"]: r["value"] for r in rows}
-    value = props.get(LAST_MONTH_PROP)
-    return int(value) if value and value.isdigit() else None
+def month_props(spark, spec: Scd2Spec) -> tuple[int | None, int | None]:
+    """(last month applied, month in progress) from the table properties."""
+    props = {r["key"]: r["value"] for r in spark.sql(f"SHOW TBLPROPERTIES {spec.table}").collect()}
+
+    def month(name: str) -> int | None:
+        value = props.get(name)
+        return int(value) if value and value.isdigit() else None
+
+    return month(LAST_MONTH_PROP), month(PENDING_MONTH_PROP)
 
 
-def _set_last_month(spark, spec: Scd2Spec, month: int | None) -> None:
-    spark.sql(f"ALTER TABLE {spec.table} SET TBLPROPERTIES ('{LAST_MONTH_PROP}' = '{month or ''}')")
+def _mark_pending(spark, spec: Scd2Spec, ref: RefMonth) -> None:
+    spark.sql(f"ALTER TABLE {spec.table} SET TBLPROPERTIES ('{PENDING_MONTH_PROP}' = '{ref.yyyymm}')")
+
+
+def _mark_done(spark, spec: Scd2Spec, last: int | None) -> None:
+    """Record the last applied month and clear the marker in ONE commit."""
+    spark.sql(f"ALTER TABLE {spec.table} SET TBLPROPERTIES "
+              f"('{LAST_MONTH_PROP}' = '{last or ''}', '{PENDING_MONTH_PROP}' = '')")
 
 
 def month_state(spark, spec: Scd2Spec, ref: RefMonth) -> dict[str, Any]:
@@ -126,21 +143,41 @@ def month_state(spark, spec: Scd2Spec, ref: RefMonth) -> dict[str, Any]:
                 F.count("*").alias("rows"))
            .first())
     state = {k: row[k] for k in ("max_from", "min_from", "born_in_m", "closed_by_m", "rows")}
-    state["last_month"] = last_month(spark, spec)
+    state["last_month"], state["pending_month"] = month_props(spark, spec)
     return state
 
 
-def rollback(spark, spec: Scd2Spec, ref: RefMonth) -> dict[str, int]:
-    """Undo month M, which must be the LAST month the table applied (its table property says so): a month without a
-    single change leaves no trace in the rows, so the data alone cannot prove that M is the latest."""
-    state = month_state(spark, spec, ref)
-    applied = state["last_month"]
-    if applied is not None and applied != ref.yyyymm:
+def prepare_month(spark, spec: Scd2Spec, ref: RefMonth, *, reapply: bool = False,
+                  state: dict[str, Any] | None = None) -> dict[str, int] | None:
+    """Make the table ready for apply_month(M): undo M if any trace of it is there. Returns the rollback counts, or
+    None when there was nothing to undo. `reapply` = the caller knows M was applied (its watermark is DONE)."""
+    state = state or month_state(spark, spec, ref)
+    traces = (reapply or ref.yyyymm in (state["last_month"], state["pending_month"])
+              or (state["born_in_m"] or 0) > 0 or (state["closed_by_m"] or 0) > 0)
+    return rollback(spark, spec, ref, state=state) if traces else None
+
+
+def rollback(spark, spec: Scd2Spec, ref: RefMonth, *, state: dict[str, Any] | None = None) -> dict[str, int]:
+    """Undo month M, which must be the LAST month the table applied or the one left in progress by a crash (the table
+    properties say so): a month without a single change leaves no trace in the rows, so the data alone cannot prove
+    that M is the latest."""
+    state = state or month_state(spark, spec, ref)
+    applied, pending = state["last_month"], state["pending_month"]
+    if pending not in (None, ref.yyyymm):
+        raise RuntimeError(f"{spec.table}: month {pending} was interrupted, re-run it first (asked to undo {ref})")
+    if pending is None and applied not in (None, ref.yyyymm):
         raise RuntimeError(f"{spec.table}: can only roll back its last applied month {applied}, not {ref}")
+    if applied is not None and applied > ref.yyyymm:
+        raise RuntimeError(f"{spec.table}: {applied} is already applied, cannot undo the older month {ref}")
+    _mark_pending(spark, spec, ref)
     spark.sql(f"DELETE FROM {spec.table} WHERE valid_from = {ref.yyyymm}")
     spark.sql(f"""UPDATE {spec.table} SET valid_to = NULL, is_current = true, closed_reason = NULL
                   WHERE valid_to = {ref.prev().yyyymm}""")
-    _set_last_month(spark, spec, ref.prev().yyyymm if (state["min_from"] or 0) < ref.yyyymm else None)
+    # an interrupted M never reached last_month, which still holds the real previous month: keep it
+    if applied == ref.yyyymm:
+        has_older = state["min_from"] is not None and state["min_from"] < ref.yyyymm
+        applied = ref.prev().yyyymm if has_older else None
+    _mark_done(spark, spec, applied)
     return {"deleted_versions": int(state["born_in_m"] or 0), "reopened_versions": int(state["closed_by_m"] or 0)}
 
 
@@ -150,6 +187,11 @@ def apply_month(spark, spec: Scd2Spec, source_df, ref: RefMonth, run_id: str) ->
     from pyspark.sql import functions as F
 
     m, prev, run = ref.yyyymm, ref.prev().yyyymm, _lit(run_id)
+    applied, pending = month_props(spark, spec)
+    if pending is not None:
+        raise RuntimeError(f"{spec.table}: month {pending} was interrupted, call prepare_month({pending}) first")
+    if applied is not None and applied >= m:
+        raise RuntimeError(f"{spec.table}: {applied} is already applied, cannot apply {ref} on top of it")
     src = prepare_source(source_df, spec).persist(StorageLevel.MEMORY_AND_DISK)
     try:
         current = spark.table(spec.table).where("is_current").select("_key", F.col("row_hash").alias("_cur_hash"))
@@ -173,6 +215,7 @@ def apply_month(spark, spec: Scd2Spec, source_df, ref: RefMonth, run_id: str) ->
             type1_clause = (f"WHEN MATCHED AND t.row_hash = s.row_hash AND NOT (t.t1_hash <=> s.t1_hash) THEN "
                             f"UPDATE SET {sets}, t.t1_hash = s.t1_hash, t._run_id = s._run_id, "
                             f"t._updated_at = current_timestamp()")
+        _mark_pending(spark, spec, ref)
         spark.sql(f"""
             MERGE INTO {spec.table} AS t
             USING _scd2_staged AS s
@@ -188,7 +231,7 @@ def apply_month(spark, spec: Scd2Spec, source_df, ref: RefMonth, run_id: str) ->
                          t._run_id = {run}, t._updated_at = current_timestamp()
         """)
         metrics = merge_metrics(spark, spec.table)
-        _set_last_month(spark, spec, m)
+        _mark_done(spark, spec, m)
         inserted = metrics.get("numTargetRowsInserted", 0)
         absent = metrics.get("numTargetRowsNotMatchedBySourceUpdated", 0)
         matched_updated = metrics.get("numTargetRowsMatchedUpdated", 0)
