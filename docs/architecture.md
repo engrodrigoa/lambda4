@@ -57,7 +57,10 @@ flowchart LR
     ge & gs & gf & ga --> m[maintenance] --> f["finalize (all_done)"]
 ```
 
-* Manual trigger with `ref_month` (YYYY-MM); `max_active_runs=1` (SCD2 needs months in order).
+* Manual trigger with `ref_month` (YYYY-MM, required, no default); `max_active_runs=1` (SCD2 needs months in order).
+* `preflight` BLOCKs a month silver would refuse (`preflight.month_order`), before the download.
+* `refresh_atual` (default on): off skips the two `*_atual` tasks; `maintenance` still runs
+  (`none_failed_min_one_success`).
 * Pools: `rfb_spark` = 1 slot (one Spark application at a time, it takes the 6 worker cores); `rfb_extract` = 1.
 * `priority_weight=10` on the `estabelecimentos` lane (critical path).
 * Exit code 99 → task **skipped** (e.g. month not published). `finalize` runs `all_done` and fails when the run failed.
@@ -96,7 +99,8 @@ Every row of every audit table carries `run_id` (= Airflow `run_id`), every Delt
 
 SCD2 columns: `_key, row_hash (xxhash64), t1_hash, valid_from, valid_to (YYYYMM, NULL = open), is_current,
 change_type (NEW|CHANGED), closed_reason (CHANGED|ABSENT), _run_id, _updated_at`; table property
-`lambda.scd2.last_month`. Engine: `pipelines/commons/scd2.py` (one MERGE per month).
+`lambda.scd2.last_month` (last month applied) and `lambda.scd2.pending_month` (month in progress; a crash leaves it set
+and the next attempt undoes that month). Engine: `pipelines/commons/scd2.py` (one MERGE per month).
 Dedup (`silver_model.dedup`): one window per natural key ordered by `dedup_order` then every other column; a row
 equal to the previous one is an exact duplicate, the first row wins, other distinct rows are conflicts (quarantine).
 
@@ -166,7 +170,13 @@ flowchart LR
 
 * **Run a month:** start the on-demand services (`sudo systemctl start seaweedfs spark-master spark-worker
   spark-history loki alloy tempo`), then in Airflow unpause `rfb_pipeline` and *Trigger DAG w/ config*
-  `{"ref_month": "2026-09"}`.
+  `{"ref_month": "2026-07"}` (the first month must be `RFB_START_MONTH`, default 2026-07).
+* **Load several months:** one at a time, oldest → newest, with `"refresh_atual": false` on every month except the
+  last. Check the datalake's free space between months: VACUUM keeps replaced files for 7 days (estimate: 15 to 20 GB
+  per month). **Stop after the second month** and review run time, spill, disk, changes per column and
+  `fato_mudanca_cadastral` (ADR 0003, amendment). Avoid `anp_bronze` (daily 08:00) and `lc214_rag` (Mon 06:40).
+* **A task died (timeout, OOM, kill):** clear it or re-run the same month. Silver finds `lambda.scd2.pending_month` and
+  undoes the month before applying it again (`scd2_rollback` event). Another month is refused until then.
 * **See a trace:** *Pipeline health* → "Trace of the run (Tempo)" for the selected run, or Explore → Tempo →
   TraceQL `{resource.service.name="lambda-rfb"}`; the trace id of any run is `md5(run_id)` (`SELECT md5(run_id)`).
 * **Several manual scripts as one run:** `export LAMBDA_RUN_ID=manual__$(date -u +%Y%m%dT%H%M%SZ)`, run the scripts,
@@ -175,8 +185,10 @@ flowchart LR
   (select the run) · *Logs* dashboard.
 * **Re-run a month:** trigger again with the same `ref_month`: bronze replaces its partition, silver rolls the month
   back and re-applies it (only the LAST applied month), gold rebuilds.
-* **Next month:** trigger with the next `ref_month`. A gap is refused (BLOCK `silver.month_order`).
+* **Next month:** trigger with the next `ref_month`. A gap is refused by `preflight` (BLOCK
+  `preflight.month_order`) and again by silver (`silver.month_order`).
 * **Backfill older history:** silver only accepts months in order from its first month. To start from an older
-  month, drop `rfb_silver.*_hist` and the `silver.*` watermarks and load months oldest → newest.
+  month, drop `rfb_silver.*_hist` and the `silver.*` watermarks, set `RFB_START_MONTH` (`~/.config/lambda/lambda.env`) to
+  that month and load months oldest → newest.
 * **Query:** `notebooks/` (DuckDB / Spark), DBeaver on Postgres `audit` (role `dbeaver_ro`), DBeaver on Delta via
   `sudo systemctl start spark-thrift` → `jdbc:hive2://localhost:10000`.

@@ -39,6 +39,7 @@ SEVERITY: dict[str, Severity] = {
     "preflight.metastore": Severity.BLOCK,              # Hive metastore DB reachable (table names)
     "preflight.datalake_mounted": Severity.BLOCK,       # /mnt/datalake (SeaweedFS volumes) is a mountpoint
     "preflight.landing_mounted": Severity.BLOCK,        # landing disk mounted
+    "preflight.month_order": Severity.BLOCK,            # silver can apply this month (baseline, order, no gap)
     "preflight.free_space": Severity.WARN,              # scratch / datalake / landing above their floors
     "preflight.observability": Severity.WARN,           # Loki, Pushgateway, audit DB (degraded, not blocking)
     # silver

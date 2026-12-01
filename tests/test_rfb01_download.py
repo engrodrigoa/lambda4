@@ -156,7 +156,7 @@ def test_rejected_link_fails_with_named_cause(tmp_path):
 
 def test_resolve_next_month_from_ctrl(monkeypatch):
     ctrl = InMemoryCtrl()
-    assert rfb01.resolve_ref_month("next", ctrl) == RefMonth(2026, 9)     # RFB_START_MONTH default
+    assert rfb01.resolve_ref_month("next", ctrl) == RefMonth(2026, 7)     # RFB_START_MONTH default
     ctrl.upsert_ref({"pipeline": "rfb", "ref_month": 202608, "status": "DOWNLOADED"})
     assert rfb01.resolve_ref_month(None, ctrl) == RefMonth(2026, 9)
     assert rfb01.resolve_ref_month("2026-05", ctrl) == RefMonth(2026, 5)

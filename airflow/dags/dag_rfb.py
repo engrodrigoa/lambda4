@@ -1,11 +1,14 @@
 """
 ### rfb_pipeline — Receita Federal CNPJ open data, landing → bronze → silver (SCD2) → gold, on Spark + Delta
 
-**Trigger:** manual, with `ref_month` (YYYY-MM). Months must be applied in order for the SCD2 history.
+**Trigger:** manual. `ref_month` (YYYY-MM) is required, with no default. Months are applied in order and the first one
+must be `RFB_START_MONTH` (2026-07): `preflight` BLOCKs any other month before anything is downloaded, so a month
+queued behind a failed one stops there. On the intermediate months of a backfill, turn `refresh_atual` off: the
+`*_atual` tasks are skipped (the next month would overwrite them) and maintenance still runs.
 
 | Step | Script | Writes |
 |---|---|---|
-| preflight | `pipelines.rfb.rfb00_preflight` | `audit.health_check` (S3, Spark, metastore, disks, observability) |
+| preflight | `pipelines.rfb.rfb00_preflight` | `audit.health_check` (S3, Spark, disks); BLOCKs a month out of order |
 | landing | `pipelines.rfb.rfb01_download` | ZIPs on the landing disk, `ctrl.download_ref` / `download_file` |
 | `<entity>.extract` | `pipelines.rfb.rfb02_extract` | record-aligned UTF-8 chunks on the SSD scratch + manifest |
 | `<entity>.bronze` | `pipelines.rfb.rfb03_bronze` | `rfb_bronze.<entity>` (Delta, raw strings, by `_ref_month`) |
@@ -43,6 +46,7 @@ ENV = {
     "PYTHONUNBUFFERED": "1",            # stream task output to the Airflow log while it runs
 }
 REF = "{{ params.ref_month }}"
+SKIP_ATUAL = "{{ '' if params.refresh_atual else '--skip-atual' }}"
 LANES = ("estabelecimentos", "empresas", "socios", "simples", "domains")
 CRITICAL_PATH = "estabelecimentos"      # largest entity: scheduled first inside the pools
 SILVER_TABLE = {"estabelecimentos": "estabelecimento_hist", "empresas": "empresa_hist", "socios": "socio_hist",
@@ -78,8 +82,14 @@ with DAG(
     max_active_runs=1,          # one month at a time: SCD2 needs ordered months
     max_active_tasks=4,
     dagrun_timeout=timedelta(hours=8),
-    params={"ref_month": Param("2026-09", type="string", pattern=r"^[0-9]{4}-[0-9]{2}$",
-                               description="Reference month to load (YYYY-MM)")},
+    params={
+        # no default on purpose: a one-click trigger must not load whatever month was the default
+        "ref_month": Param(type="string", pattern=r"^[0-9]{4}-[0-9]{2}$",
+                           description="Reference month to load (YYYY-MM), in order from RFB_START_MONTH"),
+        "refresh_atual": Param(True, type="boolean",
+                               description="Rebuild estabelecimento_atual and socio_atual (turn off on the "
+                                           "intermediate months of a backfill, on for the last one)"),
+    },
     default_args={
         "owner": "lambda",
         "retries": 1,
@@ -89,7 +99,7 @@ with DAG(
     },
     tags=["rfb", "lakehouse", "spark", "delta", "scd2"],
 ) as dag:
-    preflight = step("preflight", "pipelines.rfb.rfb00_preflight", "", timeout_min=5, retries=0)
+    preflight = step("preflight", "pipelines.rfb.rfb00_preflight", f"--ref-month {REF}", timeout_min=5, retries=0)
     landing = step("landing", "pipelines.rfb.rfb01_download", f"--ref-month {REF}", timeout_min=180, retries=2,
                    retry_delay=timedelta(minutes=10))
     preflight >> landing
@@ -115,7 +125,7 @@ with DAG(
         silver_done["domains"] >> dims
         gold = {}
         for target in GOLD_TARGETS:
-            gold[target] = step(target, "pipelines.rfb.rfb05_gold", f"--ref-month {REF} --target {target}",
+            gold[target] = step(target, "pipelines.rfb.rfb05_gold", f"--ref-month {REF} --target {target} {SKIP_ATUAL}",
                                 pool="rfb_spark", timeout_min=90, outlets=[asset("gold", target)])
         needs = {
             "estabelecimento_atual": ["estabelecimentos", "empresas", "simples"],
@@ -127,8 +137,9 @@ with DAG(
             [silver_done[lane] for lane in lanes] >> gold[target]
             dims >> gold[target]
 
+    # not all_success: skipped *_atual tasks must not skip the VACUUM; if everything was skipped, so is this
     maintenance = step("maintenance", "pipelines.rfb.rfb06_maintenance", f"--ref-month {REF}", pool="rfb_spark",
-                       timeout_min=120)
+                       timeout_min=120, trigger_rule="none_failed_min_one_success")
     finalize = step("finalize", "pipelines.commons.finalize_run", "--pipeline rfb", timeout_min=5, retries=0,
                     trigger_rule="all_done")
     list(gold.values()) >> maintenance >> finalize

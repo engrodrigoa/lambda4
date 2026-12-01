@@ -14,6 +14,9 @@ Targets (database rfb_gold, s3a://gold/rfb/):
                                disappeared (EXCLUSAO), per entity and month. Partitioned by ref_month.
     agg_estabelecimentos_mensal monthly counts by uf, municipality, CNAE division, status, size, Simples/MEI.
 
+--skip-atual skips the two *_atual targets (exit 99) without starting Spark: on the intermediate months of a backfill
+they would be rebuilt and overwritten by the next month (2026-09: 20 min and 5 GB, kept 7 days by VACUUM).
+
 "As of M" uses the SCD2 validity window: valid_from <= M AND (valid_to IS NULL OR valid_to >= M), so the same code
 builds the current month and any past month (backfill) correctly.
 """
@@ -38,6 +41,7 @@ from pipelines.rfb.silver_model import DOMAIN_TABLES, MODELS, SILVER_DB
 PIPELINE = "rfb"
 GOLD_DB = "rfb_gold"
 TARGETS = ("dims", "estabelecimento_atual", "socio_atual", "fato_mudanca_cadastral", "agg_estabelecimentos_mensal")
+ATUAL_TARGETS = ("estabelecimento_atual", "socio_atual")      # snapshots of the latest month, rebuilt in full
 ORPHAN_RATE_MAX = 0.001
 SPARK_CONF = {
     "spark.sql.parquet.compression.codec": "zstd",
@@ -310,6 +314,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--ref-month", required=True, help="YYYY-MM or YYYYMM")
     parser.add_argument("--target", required=True, choices=TARGETS)
+    parser.add_argument("--skip-atual", action="store_true",
+                        help="skip the *_atual targets (intermediate month of a backfill)")
     parser.add_argument("--master", default=None, help="Spark master (default: the cluster in spark-defaults)")
     args = parser.parse_args(argv)
     try:
@@ -318,6 +324,8 @@ def main(argv: list[str] | None = None) -> int:
         parser.error(str(exc))
 
     def body(task: TaskRun) -> None:
+        if args.skip_atual and args.target in ATUAL_TARGETS:
+            raise TaskSkipped(f"{args.target}: not rebuilt for {ref} (--skip-atual, intermediate backfill month)")
         s = get_settings()
         t0 = time.monotonic()
         with spark_session(f"rfb05_gold-{args.target}", master=args.master, conf=SPARK_CONF) as spark:
@@ -341,7 +349,7 @@ def main(argv: list[str] | None = None) -> int:
                       target=args.target, rows=rows, seconds=round(time.monotonic() - t0, 1))
 
     return run_task(body, pipeline=PIPELINE, task_id=f"rfb05_gold.{args.target}", layer="gold", ref_month=ref,
-                    entity=args.target, params={"target": args.target})
+                    entity=args.target, params={"target": args.target, "skip_atual": args.skip_atual})
 
 
 if __name__ == "__main__":

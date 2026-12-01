@@ -11,10 +11,11 @@ Tables (database rfb_silver, s3a://silver/rfb/):
     cnae, motivo_situacao, municipio, natureza_juridica, pais, qualificacao_socio   (SCD1: current list)
 
 Month ordering (BLOCK silver.month_order), from ctrl.layer_watermark `silver.<entity>`:
-    first load (no watermark)        -> apply M (every key is NEW: the baseline)
+    first load (no watermark)        -> apply M only if M == RFB_START_MONTH (every key is NEW: the baseline)
     M == last applied + 1            -> apply M
     M == last applied                -> re-run: rollback(M) then apply M (idempotent)
-    the table already holds M but the watermark does not (crash after the MERGE) -> rollback(M) then apply
+    the table holds M, or part of it, but the watermark does not (crash) -> rollback(M) then apply
+    (the table marks the month in progress before changing a row: see pipelines/commons/scd2.py)
     anything else (gap or past month) -> BLOCK; use --allow-gap only for a month the Receita never published
 """
 from __future__ import annotations
@@ -34,6 +35,7 @@ from pipelines.commons.settings import get_settings
 from pipelines.commons.spark import DELTA_OPTIMIZED_WRITES, spark_session
 from pipelines.commons.task import TaskRun, run_task
 from pipelines.rfb.contract import expand_entities
+from pipelines.rfb.month_order import decide_order, start_month
 from pipelines.rfb.silver_model import (
     DOMAIN_TABLES,
     MODELS,
@@ -70,20 +72,6 @@ def _watermark(ctrl, layer: str, ref: RefMonth, status: str, task: TaskRun, rows
                         "applied_at": _now() if status == "DONE" else None, "updated_at": _now()})
 
 
-def decide_order(last_applied: int | None, ref: RefMonth, allow_gap: bool) -> str:
-    """'apply' | 'reapply' | 'block:<reason>' (pure function: unit-tested)."""
-    if last_applied is None:
-        return "apply"
-    last = RefMonth.parse(last_applied)
-    if ref == last:
-        return "reapply"
-    if ref == last.next():
-        return "apply"
-    if ref > last.next():
-        return "apply" if allow_gap else f"block:gap ({last} applied, {ref} requested, missing {last.next()})"
-    return f"block:past month ({ref} requested, {last} already applied; rebuild to change history)"
-
-
 def load_entity(task: TaskRun, spark, ctrl: DeltaCtrl, quarantine: Quarantine, ref: RefMonth, entity: str,
                 allow_gap: bool) -> dict:
     from pyspark.sql import functions as F
@@ -99,7 +87,7 @@ def load_entity(task: TaskRun, spark, ctrl: DeltaCtrl, quarantine: Quarantine, r
     task.check("silver.bronze_month_present", bronze_wm.get("status") == "DONE", entity=entity,
                message=f"{entity}: bronze watermark {ref} = {bronze_wm.get('status', 'absent')}")
     bronze_rows = int(bronze_wm.get("rows") or 0)
-    decision = decide_order(ctrl.last_applied(PIPELINE, layer), ref, allow_gap)
+    decision = decide_order(ctrl.last_applied(PIPELINE, layer), ref, allow_gap, start=start_month())
     task.check("silver.month_order", not decision.startswith("block"), entity=entity,
                message=f"{entity}: {decision}")
 
@@ -146,14 +134,16 @@ def load_entity(task: TaskRun, spark, ctrl: DeltaCtrl, quarantine: Quarantine, r
     # ---------------------------------------------------------------- SCD2
     scd2.ensure_table(spark, spec, source.schema)
     state = scd2.month_state(spark, spec, ref)
-    if decision == "reapply" or (state["born_in_m"] or 0) > 0:
-        rb = scd2.rollback(spark, spec, ref)
-        log_event(log, "scd2_rollback", f"{entity}: re-applying {ref}: removed {rb['deleted_versions']:,} versions, "
-                  f"re-opened {rb['reopened_versions']:,}", entity=entity, **rb)
     first_load = state["min_from"] is None or state["min_from"] == ref.yyyymm
+    # RUNNING before the rollback: the watermark must not say DONE while the month is being undone
     _watermark(ctrl, layer, ref, "RUNNING", task)
-    t_merge = time.monotonic()
     try:
+        rb = scd2.prepare_month(spark, spec, ref, reapply=decision == "reapply", state=state)
+        if rb:
+            log_event(log, "scd2_rollback", f"{entity}: re-applying {ref}: removed {rb['deleted_versions']:,} "
+                      f"versions, re-opened {rb['reopened_versions']:,}", entity=entity,
+                      pending_month=state["pending_month"], **rb)
+        t_merge = time.monotonic()
         m = scd2.apply_month(spark, spec, source, ref, task.ctx.run_id)
     except Exception:
         _watermark(ctrl, layer, ref, "FAILED", task)

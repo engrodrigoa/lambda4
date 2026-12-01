@@ -342,11 +342,14 @@ Hash diferente da versão corrente ⇒ mudou. `t1_hash` faz o mesmo para as colu
 Por que atômico: uma falha no meio não deixa "versão antiga fechada e nova não inserida" — o Delta faz o commit inteiro ou nada.
 
 **Idempotência e ordem dos meses [Maturidade]:**
-- Meses aplicados **em ordem** (BLOCK `silver.month_order`): primeira carga = baseline; `M == último+1` aplica;
+- Meses aplicados **em ordem** (BLOCK `silver.month_order`): primeira carga = baseline, só em `RFB_START_MONTH`; `M == último+1` aplica;
   `M == último` ⇒ **rollback(M) e reaplica**; buraco ou mês passado ⇒ BLOCK.
 - `rollback(M)` apaga as versões nascidas em M e **reabre** as que M fechou. A tabela guarda `lambda.scd2.last_month`
   como propriedade (um mês sem nenhuma mudança não deixa rastro nas linhas; os dados sozinhos não provam qual é o
   último mês).
+- Antes de mudar qualquer linha, a tabela grava `lambda.scd2.pending_month = M`. O marcador só é limpo no mesmo commit
+  que atualiza `last_month`. Se o processo cair no meio, a nova tentativa vê o marcador e desfaz M por completo (o
+  MERGE é atômico, mas MERGE + rollback + propriedades são vários commits; ver a emenda do ADR 0003).
 - O watermark no `ctrl.layer_watermark` registra `RUNNING/DONE/FAILED` e protege contra "MERGE feito, watermark não".
 
 **Consulta em um ponto do tempo (*as of*):** `valid_from <= M AND (valid_to IS NULL OR valid_to >= M)`. O gold usa isso
