@@ -63,3 +63,31 @@ Decisions:
 Still unmeasured: the second-month MERGE at full scale (run time, spill, disk), and how many new versions come only
 from the order of `cnae_fiscal_secundaria` or from `faixa_etaria`. Review both after 2026-08, before loading 2026-09.
 The source publishes 2023-05 to 2026-11 (checked 2026-11-30); starting earlier means rebuilding silver.
+
+## Amendment — review of the second month, socios PJ document (2026-12-02)
+
+2026-08 ran in 2 h 34 min (silver estabelecimentos 47 min, lowest free scratch 73.8 GiB, disk spill 1.8 GiB). The
+change review (`rfb_gold.fato_mudanca_cadastral`, ref 2026-08) found:
+
+* **No false versions from typing.** `cnae_fiscal_secundaria` only reordered: 238 of 175,438 changes. Blank vs NULL:
+  none. Whitespace or case only: ~580. No normalization added.
+* **`faixa_etaria` is real ageing.** 93 % of socios ALTERACAO (203,611), always one band up; about 1/120 of the
+  partners cross a band each month. It stays tracked (deletion vectors make the extra versions cheap).
+* **Real source changes:** 45 % of `razao_social` changes are the source removing the CPF suffix from MEI names; 85 %
+  of MEI exclusions come with a company closure in the same month.
+* **A key format change at the source.** For PJ partners (`identificador_socio = 1`), `cnpj_cpf_socio` had the full
+  14-digit CNPJ until 2026-07 and only the 8-digit `cnpj_basico` from 2026-08 (2026-09 too; the new value is the
+  prefix of the old one in 717,217 of 717,270 pairs). As part of the natural key, it made 714,598 partners leave and
+  re-enter their company: 795,573 EXCLUSAO and 949,628 INCLUSAO instead of ~81 k and ~235 k. `silver.change_rate` did
+  not see it, because a changed key is an absent key plus a new one, not a changed key.
+
+Decisions:
+
+* The socios key uses the PJ partner's 8-digit `cnpj_basico` (`silver_model.socio_document`), the shape the source
+  publishes now. The branch digits of July are dropped; 110 July keys (398 rows: the same PJ partner through
+  different branches of one company) collapse and go through dedup and quarantine like any other duplicate.
+* New WARN `silver.key_churn`: share of last month's keys absent this month, threshold 2 % (socios 2026-08: 2.9 %
+  before the fix; the other entities ~0 %).
+* `socio_hist` is rebuilt from 2026-07 with `python -m pipelines.rfb.silver_reset` (drops the table, its files and
+  its `silver.<entity>` watermarks; audited as `silver_reset.<entity>`), then 07 and 08 reloaded from bronze, then
+  `fato_mudanca_cadastral` of 2026-08 rebuilt. The other three histories are kept.

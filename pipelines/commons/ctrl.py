@@ -59,6 +59,7 @@ class CtrlStore(Protocol):
     def set_watermark(self, row: dict[str, Any]) -> None: ...
     def get_watermark(self, pipeline: str, layer: str, ref_month: int) -> dict[str, Any] | None: ...
     def last_applied(self, pipeline: str, layer: str) -> int | None: ...
+    def delete_watermarks(self, pipeline: str, layer: str) -> list[int]: ...
 
 
 class DeltaCtrl:
@@ -160,6 +161,17 @@ class DeltaCtrl:
                .agg(F.max("ref_month").alias("m")).first())
         return row["m"] if row else None
 
+    def delete_watermarks(self, pipeline: str, layer: str) -> list[int]:
+        """Forget every month of a layer (rebuilding a table from its first month). Change Data Feed keeps the deleted
+        rows as history. Returns the months that were deleted."""
+        from delta.tables import DeltaTable
+
+        cond = (F.col("pipeline") == pipeline) & (F.col("layer") == layer)
+        months = sorted(r["ref_month"] for r in self._t("layer_watermark").where(cond).select("ref_month").collect())
+        if months:
+            DeltaTable.forName(self.spark, f"{self.db}.layer_watermark").delete(cond)
+        return months
+
 
 class InMemoryCtrl:
     """Same interface as DeltaCtrl, in memory: unit tests and --dry-run."""
@@ -216,3 +228,9 @@ class InMemoryCtrl:
         months = [m for (p, lay, m), r in self.watermarks.items()
                   if p == pipeline and lay == layer and r["status"] == "DONE"]
         return max(months) if months else None
+
+    def delete_watermarks(self, pipeline: str, layer: str) -> list[int]:
+        keys = sorted(k for k in self.watermarks if k[:2] == (pipeline, layer))
+        for k in keys:
+            del self.watermarks[k]
+        return [k[2] for k in keys]

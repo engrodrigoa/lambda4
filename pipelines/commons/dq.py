@@ -52,6 +52,7 @@ SEVERITY: dict[str, Severity] = {
     "silver.cnpj_dv_valid": Severity.WARN,              # CNPJ check digits that do not verify
     "silver.null_rate": Severity.WARN,
     "silver.change_rate": Severity.WARN,                # share of keys that changed this month (anomaly signal)
+    "silver.key_churn": Severity.WARN,                  # share of last month's keys absent (key format change?)
     "silver.current_rows_match_source": Severity.BLOCK, # current versions == rows of the month after dedup
     # gold
     "gold.rows_match_silver": Severity.BLOCK,           # fan-out / fan-in guard on joins

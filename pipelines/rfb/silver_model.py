@@ -150,7 +150,8 @@ MODELS: dict[str, EntityModel] = {
     "socios": EntityModel(
         entity="socios", table="socio_hist",
         # no clean key at the source (profile: 292 exact duplicates + a few conflicts): a partner is identified by
-        # company + type + masked document + name; the rest is tracked
+        # company + type + masked document + name; the rest is tracked. PJ document = 8-digit cnpj_basico
+        # (socio_document: the source cut it from 14 digits in 2026-08)
         key_cols=("cnpj_basico", "identificador_socio", "cnpj_cpf_socio", "nome_socio"),
         tracked_cols=("qualificacao_socio", "data_entrada_sociedade", "pais", "representante_legal",
                       "nome_representante", "qualificacao_representante", "faixa_etaria"),
@@ -161,6 +162,21 @@ MODELS: dict[str, EntityModel] = {
 }
 DOMAIN_TABLES = {"cnaes": "cnae", "motivos": "motivo_situacao", "municipios": "municipio",
                  "naturezas": "natureza_juridica", "paises": "pais", "qualificacoes": "qualificacao_socio"}
+
+
+PJ_PARTNER = "1"   # identificador_socio: 1 = legal entity (PJ), 2 = person (masked CPF), 3 = foreigner
+
+
+def socio_document():
+    """Partner document, part of the socios natural key. A PJ partner's CNPJ is cut to its 8-digit cnpj_basico: the
+    source published the full 14-digit CNPJ until 2026-07 and only the cnpj_basico from 2026-08 (the new value is the
+    prefix of the old one in 717,217 of 717,270 pairs). Without the cut every PJ partner left and re-entered its
+    company in 2026-08 (714,598 false EXCLUSAO + INCLUSAO). Masked CPFs (`***999999**`) are kept as they are."""
+    from pyspark.sql import functions as F
+
+    doc = F.coalesce(code("cnpj_cpf_socio"), F.lit(""))
+    return F.when((code("identificador_socio") == PJ_PARTNER) & (F.length(doc) == 14), F.substring(doc, 1, 8)) \
+            .otherwise(doc)
 
 
 def transform(entity: str, bronze_df):
@@ -215,7 +231,7 @@ def transform(entity: str, bronze_df):
     if entity == "socios":
         return b.select(
             code("cnpj_basico", 8).alias("cnpj_basico"), code("identificador_socio").alias("identificador_socio"),
-            F.coalesce(code("cnpj_cpf_socio"), F.lit("")).alias("cnpj_cpf_socio"),
+            socio_document().alias("cnpj_cpf_socio"),
             F.coalesce(clean_text("nome_socio"), F.lit("")).alias("nome_socio"),
             code("qualificacao_socio", 2).alias("qualificacao_socio"),
             rfb_date("data_entrada_sociedade").alias("data_entrada_sociedade"), code("pais", 3).alias("pais"),
