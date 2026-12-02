@@ -11,15 +11,32 @@ Airflow it becomes a TaskRun (audit.task_run, Pushgateway, a span of the run's t
     exit 0      -> SUCCESS
     exit 99     -> SKIPPED (TaskSkipped), and the process exits 99 so Airflow marks the task skipped
     exit other  -> FAILED (the code is recorded in the error message), the process exits 1
+
+Why an exit 99 skipped (`skip_reason` in audit.task_run.metrics, read by Grafana): "up to date" and "could not run"
+(Ollama down, an upstream layer not current) are both exit 99, and telling them apart is the point. In order:
+
+    1. the script said it: `current_step().set(skip_reason=...)` (lc06: up_to_date | optional_layer_missing)
+    2. the last `log_event` code the script emitted before exiting (every skip path of the LC 214 / RTC scripts
+       logs one: source_unchanged, llm_unavailable, law_not_loaded, bridge_not_current, ...), its message going
+       to `skip_detail`; events of the wrapper's own TaskRun and of the shared plumbing loggers do not count
+    3. `exit_99`: neutral, never a claim that the work was up to date
 """
 from __future__ import annotations
 
 import argparse
+import logging
 import os
 import runpy
 import sys
 
+from pipelines.commons.logger import ROOT
 from pipelines.commons.task import TaskRun, TaskSkipped, run_task
+
+SKIP_FALLBACK = "exit_99"
+SKIP_DETAIL_MAX = 500
+# shared plumbing under the `lambda` logger: its events say how the process went, never why the script skipped
+_PLUMBING = tuple(f"{ROOT}.{name}" for name in ("audit", "tracing", "metrics", "chain", "llm_usage", "ai.db",
+                                                  "pipelines.commons"))
 
 
 class ScriptFailed(Exception):
@@ -33,6 +50,33 @@ def _code(exc: SystemExit) -> int:
         return exc.code
     print(exc.code, file=sys.stderr)          # sys.exit("message") semantics
     return 1
+
+
+class LastEvent(logging.Handler):
+    """Remembers the last coded event (`log_event(logger, "code", ...)`) logged by the script under `lambda`."""
+
+    def __init__(self, ignore: tuple[str, ...] = ()):
+        super().__init__(level=logging.DEBUG)
+        self.ignore = _PLUMBING + ignore
+        self.event: str | None = None
+        self.message: str | None = None
+
+    def emit(self, record: logging.LogRecord) -> None:
+        event = getattr(record, "event", None)
+        if not event or event == "log" or any(record.name == n or record.name.startswith(n + ".")
+                                              for n in self.ignore):
+            return
+        try:
+            self.event, self.message = str(event), record.getMessage()
+        except Exception:  # noqa: BLE001 - a bad log format must never change the task's outcome
+            self.event, self.message = str(event), None
+
+
+def skip_reason(task: TaskRun, last: LastEvent) -> None:
+    """Fill `skip_reason` / `skip_detail` for an exit 99; a reason the script set itself wins."""
+    task.extra_metrics.setdefault("skip_reason", last.event or SKIP_FALLBACK)
+    if last.message:
+        task.extra_metrics.setdefault("skip_detail", last.message[:SKIP_DETAIL_MAX])
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -53,16 +97,20 @@ def main(argv: list[str] | None = None) -> int:
 
     def body(task: TaskRun) -> None:
         sys.argv = [module, *rest]
+        last = LastEvent(ignore=(task.log.name,))
+        root = logging.getLogger(ROOT)
+        root.addHandler(last)
         try:
             runpy.run_module(module, run_name="__main__", alter_sys=True)
             code = 0
         except SystemExit as exc:
             code = _code(exc)
+        finally:
+            root.removeHandler(last)
         task.metric(script=module, script_exit_code=code)
         if code == 99:
-            # why it skipped (audit F1): the script says it when it knows better (e.g. optional_layer_missing)
-            task.extra_metrics.setdefault("skip_reason", "up_to_date")
-            raise TaskSkipped(f"{module}: nothing to do (exit 99)")
+            skip_reason(task, last)          # why it skipped (audit F1): see the module docstring
+            raise TaskSkipped(f"{module}: skipped (exit 99, {task.extra_metrics['skip_reason']})")
         if code != 0:
             raise ScriptFailed(f"{module} exited with code {code}")
 

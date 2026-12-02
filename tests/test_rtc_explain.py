@@ -12,6 +12,7 @@ import pytest
 import yaml
 
 from pipelines.commons.ai.reply_text import strip_citation_tail
+from pipelines.commons.step import current_step
 from pipelines.lc214 import lc06_generate as gen
 from pipelines.rtc import rtc04_explain as ex
 
@@ -425,6 +426,16 @@ def test_the_time_budget_leaves_rows_pending_for_the_next_run(golden_file, tmp_p
     assert {k: r["outcome"] for k, r in db.rows.items()} == {1: "explained", 2: "explained", 9: "no_anchor"}
 
 
+def test_a_zero_budget_skips_and_says_why(golden_file, tmp_path, monkeypatch):
+    from pipelines.commons import step
+    monkeypatch.setattr(step, "_STEP", None)                                 # a fresh in-memory step
+    db = FakeDB(_classes())
+    kw = {"golden_path": golden_file, "baseline_path": tmp_path / "none.yml"}
+    assert ex.run(db, FakeLLM(), max_minutes=0, **kw) == ex.EXIT_SKIPPED
+    # the events logged after the budget (explain_finished, golden misses) are not the reason run_script would pick
+    assert step.current_step().metrics["skip_reason"] == "nothing_generated"
+
+
 @pytest.mark.parametrize("db", [FakeDB(_classes(), law_sha=None), FakeDB(_classes(), bridge_ok=False),
                                 FakeDB(_classes(), silver_sha="older")], ids=["no_law", "stale_bridge", "stale_silver"])
 def test_it_waits_for_the_law_the_bridge_and_dbt(db, golden_file):
@@ -488,3 +499,4 @@ def test_the_one_off_clean_needs_no_llm(golden_file, tmp_path):
     out = []
     assert ex.cli_clean_stored(db, out=out.append) == ex.EXIT_OK and out == ["1 stored texts cleaned, 0 left as stored"]
     assert ex.cli_clean_stored(db, out=out.append) == ex.EXIT_SKIPPED
+    assert current_step().metrics["skip_reason"] == "nothing_to_clean"

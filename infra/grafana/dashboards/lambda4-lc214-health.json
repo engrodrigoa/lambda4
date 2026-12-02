@@ -492,7 +492,7 @@
     {
       "type": "table",
       "title": "Último run, task a task",
-      "description": "skip_reason distingue 'em dia' (up_to_date) de 'não pôde rodar' (optional_layer_missing = Ollama fora).",
+      "description": "skip_reason: por que o exit 99. 'Em dia' (up_to_date, source_unchanged, *_up_to_date) vs 'não pôde rodar' (optional_layer_missing / llm_unavailable = Ollama fora, law_not_loaded, *_not_current). exit_99 = o script não disse; a mensagem fica em metrics->>'skip_detail'.",
       "datasource": {
         "type": "grafana-postgresql-datasource",
         "uid": "pg-lambda"
