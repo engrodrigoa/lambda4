@@ -63,8 +63,8 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")
 from pipelines.commons.logger import get_logger, log_event  # noqa: E402
 from pipelines.commons.step import current_step  # noqa: E402
 from pipelines.lc214 import retriever as rt  # noqa: E402
-from pipelines.lc214.golden import GOLDEN_PATH, load_golden  # noqa: E402
-from pipelines.lc214.router import Index  # noqa: E402
+from pipelines.lc214.golden import GOLDEN_PATH, RTC_TYPES, load_golden, routing_violations  # noqa: E402
+from pipelines.lc214.router import Index, RtcIndex  # noqa: E402
 
 logger = get_logger("lc05_eval")
 
@@ -140,6 +140,18 @@ def score(case: dict, phrasing: str, r: rt.Retrieval, k: int) -> Outcome:
     o.in_context = sorted(want & shown)
     o.found = [p for p in expected if p in o.found]
     return o
+
+
+# --------------------------------------------------------------------------- the rtc cases vs the live table
+def rtc_routing(golden: dict, index: Index, rtc: RtcIndex | None) -> dict:
+    """The rtc cases (ADR 0010) routed with the LIVE cClassTrib table and bridge: the contract checks them against
+    their own declarations, this checks the declarations against what is loaded (a table or bridge that moved under
+    the labels). Not scored and not gated: reported, and logged as a warning when something drifted."""
+    cases = [c for c in golden.get("cases") or [] if c.get("type") in RTC_TYPES | {"rtc_missing"}]
+    if rtc is None:
+        return {"cases": len(cases), "checked": 0, "skipped": "rtc_not_loaded", "drift": []}
+    drift = [f"{v['case']} {v['rule']}: {v['detail']}" for c in cases for v in routing_violations(c, index, rtc)]
+    return {"cases": len(cases), "checked": len(cases), "drift": drift}
 
 
 # --------------------------------------------------------------------------- the run over the golden set
@@ -366,6 +378,14 @@ def run(cur, encode, lake=None, golden_path: Path = GOLDEN_PATH, baseline_path: 
         for name, s in ((n, ab[n]) for n in ("solved", "missed", "no_answer")))
         + f"; separable={ab['separable']}", separable=ab["separable"])
     step.set(paired_gap=rep["paired"]["gap"], abstention_separable=ab["separable"])
+    from pipelines.rtc import serving as rtc_serving  # lazy: the RTC is optional for the RAG
+
+    table = rtc_serving.load(cur)
+    rep["rtc_routing"] = rtc_routing(golden, Index(rt.PgStore(cur).ids()), table.index if table else None)
+    step.set(rtc_cases_checked=rep["rtc_routing"]["checked"], rtc_drift=len(rep["rtc_routing"]["drift"]))
+    if rep["rtc_routing"]["drift"]:
+        log_event(logger, "lc214_eval_rtc_drift", "rtc cases vs the live cClassTrib table: "
+                  + "; ".join(rep["rtc_routing"]["drift"][:5]), level=30, drift=len(rep["rtc_routing"]["drift"]))
     step.add(rows_in=len(outcomes))
     if misses:
         for o in outcomes:

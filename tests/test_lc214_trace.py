@@ -101,3 +101,18 @@ def test_a_trace_lands_and_takes_feedback(monkeypatch):
         with conn.cursor() as cur:
             cur.execute("DELETE FROM ai.lc214_trace WHERE app = 'test_lc214_trace'")
         conn.close()
+
+
+def test_rtc_columns_and_the_classification_outcome():
+    assert tr.outcome_of("rtc", True, None, intent="lookup") == "classification"
+    assert tr.outcome_of("rtc", True, None, intent="question") == "answered"
+    lookup = Answer("o que é a 200032?", "rtc", "lookup", answerable=True, answer="cClassTrib 200032: ...",
+                    citations=[VALID], codes=["200032"], rtc_sha="0d4b073da96d")
+    row = tr.row_from_answer(lookup, trace_id="t4", started_at=tr.now(), app="lc214_chat", retrieval_s=0, total_s=0)
+    assert (row["outcome"], row["cclasstrib"], row["rtc_sha"], row["numeros_sem_fonte"]) == (
+        "classification", ["200032"], "0d4b073da96d", None)
+    assert row["citations"] and row["model"] is None                # the bridge provisions, no LLM
+    a = _answered()
+    a.numbers_without_source = ["75%"]
+    row = tr.row_from_answer(a, trace_id="t5", started_at=tr.now(), app="lc214_chat", retrieval_s=0, total_s=1)
+    assert row["numeros_sem_fonte"] == ["75%"] and row["cclasstrib"] is None

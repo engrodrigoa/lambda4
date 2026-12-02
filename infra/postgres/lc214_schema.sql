@@ -164,7 +164,7 @@ CREATE TABLE IF NOT EXISTS ai.lc214_trace (
     case_id           text,                             -- golden case and phrasing (golden runs only)
     phrasing          text,
     question          text NOT NULL,
-    route             text,                             -- router: sql_* | combined | vector | clarify
+    route             text,                             -- router: sql | combined | vector | clarify | rtc
     anchors           jsonb NOT NULL DEFAULT '[]',      -- provisions the question cited (router)
     context_art_ids   jsonb NOT NULL DEFAULT '[]',      -- articles shown to the model, in prompt order
     hit_chunk_ids     jsonb NOT NULL DEFAULT '[]',      -- vector hits by rank
@@ -199,6 +199,13 @@ CREATE INDEX IF NOT EXISTS ix_lc214_trace_app ON ai.lc214_trace (app, started_at
 CREATE INDEX IF NOT EXISTS ix_lc214_trace_session ON ai.lc214_trace (session_id, turn) WHERE session_id IS NOT NULL;
 -- chat: seconds waited for another question to free the model (one at a time), not part of the LLM latency
 ALTER TABLE ai.lc214_trace ADD COLUMN IF NOT EXISTS queue_ms integer;
+-- route rtc (ADR 0010): the cClassTrib codes the router read and the official table version used; and, for every
+-- LLM answer, the percentages neither the context nor the table's facts state (empty = null)
+ALTER TABLE ai.lc214_trace ADD COLUMN IF NOT EXISTS cclasstrib text[];
+ALTER TABLE ai.lc214_trace ADD COLUMN IF NOT EXISTS rtc_sha text;
+ALTER TABLE ai.lc214_trace ADD COLUMN IF NOT EXISTS numeros_sem_fonte text[];
+COMMENT ON COLUMN ai.lc214_trace.outcome IS
+    'answered | refusal | clarify | structure (sql lookup) | classification (rtc lookup, ADR 0010) | error';
 
 -- ---------------------------------------------------------------------------------------------------------------
 -- read access: Grafana (grafana_ro) and DBeaver (dbeaver_ro); the chat app writes as the pipeline owner (peer auth)

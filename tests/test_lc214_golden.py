@@ -147,3 +147,43 @@ def test_run_reads_the_current_version_from_the_lake(tmp_path):
     assert g.run(lake, path) == g.EXIT_OK
     path.write_text(yaml.safe_dump(_golden(_case(expected=(P + "9",)))), encoding="utf-8")
     assert g.run(lake, path) == g.EXIT_FAILED
+
+
+# --------------------------------------------------------------------------- rtc cases (lambda4 ADR 0010)
+def _rtc(cid, ctype, q, code="123456", anchors=(P + "4",), expected=(P + "4",), **kw):
+    route = "clarify" if ctype == "rtc_missing" else "rtc"
+    behavior = "report_missing" if ctype == "rtc_missing" else "answer"
+    case = _case(cid, ctype, route, behavior, () if ctype == "rtc_missing" else expected, q=q, cclasstrib=code, **kw)
+    if ctype != "rtc_missing":
+        case["anchors"] = list(anchors)
+    return case
+
+
+def test_rtc_cases_are_routed_against_the_table_they_declare():
+    lookup = _rtc("rtc_lookup-01", "rtc_lookup", "O que é a cClassTrib 123456?")
+    question = _rtc("rtc_question-01", "rtc_question", "A cClassTrib 123456 alcança a exportação de serviços?")
+    missing = _rtc("rtc_missing-01", "rtc_missing", "Qual o tratamento da cClassTrib 999999?", code="999999")
+    report = g.check(_golden(lookup, question, missing), _dispositivos(), _chunks(), SHA)
+    assert report["passed"], report["violations"]
+    assert report["by_route"] == {"rtc": 2, "clarify": 1}
+
+
+def test_rtc_intent_anchors_and_missing_code_are_part_of_the_contract():
+    wrong_intent = _rtc("rtc_question-01", "rtc_question", "O que é a cClassTrib 123456?")
+    wrong_anchor = _rtc("rtc_lookup-01", "rtc_lookup", "O que é a cClassTrib 654321?", code="654321",
+                        anchors=(P + "5",))
+    other = _rtc("rtc_lookup-02", "rtc_lookup", "O que é a cClassTrib 777777?", code="777777", anchors=(P + "4",))
+    in_table = _rtc("rtc_missing-01", "rtc_missing", "Qual o tratamento da cClassTrib 777777?", code="777777")
+    rules = _rules(g.check(_golden(wrong_intent, wrong_anchor, other, in_table), _dispositivos(), _chunks(), SHA))
+    assert ("rtc_question-01", "R2_intent") in rules
+    assert ("rtc_missing-01", "G1_cclasstrib") in rules and ("rtc_missing-01", "R1_route") in rules
+    assert not [r for r in rules if r[0] in ("rtc_lookup-01", "rtc_lookup-02")]
+
+
+def test_schema_needs_a_code_a_group_and_the_bridge_anchors():
+    no_code = _rtc("rtc_lookup-01", "rtc_lookup", "O que é a 123456?", code=123456)            # an int, not a string
+    bad_group = _rtc("rtc_lookup-02", "rtc_lookup", "O que é a cClassTrib 123456?", grupo="ICMS")
+    no_anchors = {k: v for k, v in _rtc("rtc_question-01", "rtc_question", "a 123456 vale?").items() if k != "anchors"}
+    rules = {(v["case"], v["rule"]) for v in g.validate_schema(_golden(no_code, bad_group, no_anchors))}
+    assert {("rtc_lookup-01", "G1_cclasstrib"), ("rtc_lookup-02", "G1_grupo"), ("rtc_question-01", "G1_anchors")} \
+        <= rules

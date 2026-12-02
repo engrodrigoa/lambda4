@@ -12,6 +12,7 @@ from dataclasses import dataclass
 OUTCOME_LABEL = {
     "answered": ("Resposta", "#3fb950"),
     "structure": ("Texto da lei (consulta direta)", "#58a6ff"),
+    "classification": ("Classificação oficial (consulta direta)", "#58a6ff"),
     "clarify": ("Pergunta ambígua", "#d29922"),
     "refusal": ("Não consta", "#d29922"),
     "error": ("Erro", "#f85149"),
@@ -44,9 +45,15 @@ class Timing:
         return " · ".join(parts) + (f" — total {self.total_s:.1f}s" if self.total_s else "")
 
 
-def outcome_of(route: str, answerable: bool, refusal: str | None) -> str:
+# shown line by line (the text of the law, the table's facts), not as prose
+LINE_OUTCOMES = ("structure", "classification")
+
+
+def outcome_of(route: str, answerable: bool, refusal: str | None, intent: str | None = None) -> str:
     if route == "sql":
         return "structure"
+    if route == "rtc" and intent == "lookup":                 # the cClassTrib table, no LLM (ADR 0010)
+        return "classification"
     if refusal == "clarify":
         return "clarify"
     return "answered" if answerable else "refusal"
@@ -82,6 +89,18 @@ def history_markdown(turns: list[dict]) -> str:
             lines.append("Classificações (cClassTrib) nesses dispositivos: " + ", ".join(t["classes"]["codes"]))
         lines += [f"_trace {t.get('trace_id')} · {OUTCOME_LABEL.get(t.get('outcome'), (t.get('outcome'),))[0]}_", ""]
     return "\n".join(lines)
+
+
+def numbers_warning(numbers: list[str]) -> str:
+    """A percentage the answer states that neither the law shown nor the table's facts state (ADR 0010)."""
+    return (f"Percentual sem fonte: {', '.join(numbers)} não aparece nos trechos da lei mostrados nem nos dados da "
+            "tabela. Confira no texto antes de usar.")
+
+
+def rtc_card_title(codes: list[str], rtc_sha: str | None) -> str:
+    """The card of a question about a code: the table's facts the model read (never cited as law)."""
+    version = f", versão {rtc_sha[:12]}" if rtc_sha else ""
+    return f"Classificação oficial cClassTrib {', '.join(codes)} — dados da tabela da Receita{version}"
 
 
 def meta_line(route: str, timing: Timing) -> str:

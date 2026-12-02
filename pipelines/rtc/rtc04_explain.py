@@ -51,7 +51,7 @@ from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from pathlib import Path
 
 import yaml
@@ -59,6 +59,7 @@ import yaml
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
 
 from pipelines.commons.ai.llm_usage import from_ollama, record_llm_call  # noqa: E402
+from pipelines.commons.ai.numbers import pct, percents, ungrounded_numbers  # noqa: E402,F401 - shared since ADR 0010
 from pipelines.commons.logger import get_logger, log_event  # noqa: E402
 from pipelines.commons.step import current_step  # noqa: E402
 from pipelines.lc214 import lc06_generate as gen  # noqa: E402
@@ -154,13 +155,6 @@ class Classe:
         return bool(self.anchors) and any(p["outcome"] in ("ambiguous", "not_found") for p in self.ponte)
 
 
-def pct(value) -> str:
-    """60.0000 -> '60%', 12.5 -> '12,5%' (the Portuguese decimal comma, as the law writes it)."""
-    d = Decimal(str(value)).normalize()
-    text = format(d, "f")
-    return text.replace(".", ",") + "%"
-
-
 def roman(value) -> str:
     """'9' -> 'IX': the law names its annexes in roman numerals (the table stores the number)."""
     text = str(value).strip()
@@ -226,25 +220,6 @@ def row_fingerprint(*parts) -> str:
 
 
 # --------------------------------------------------------------------------- deterministic checks
-_PCT = re.compile(r"(\d{1,3}(?:[.,]\d+)?)\s*(?:%|por\s+cento)", re.IGNORECASE)
-
-
-def percents(text: str | None) -> set[Decimal]:
-    out = set()
-    for m in _PCT.finditer(text or ""):
-        try:
-            out.add(Decimal(m.group(1).replace(",", ".")).normalize())
-        except InvalidOperation:
-            continue
-    return out
-
-
-def ungrounded_numbers(answer: str, *sources: str) -> list[str]:
-    """Percentages in the explanation that no source states (table facts, law shown)."""
-    known = set().union(*(percents(s) for s in sources)) if sources else set()
-    return sorted(pct(p) for p in percents(answer) - known)
-
-
 def in_branch(cited: str, anchor: str) -> bool:
     """A citation of the anchor itself or of a part of it (inciso II of the cited § 1º). The article's caput for an
     anchored paragraph does NOT count: it points the reader at the wrong text."""

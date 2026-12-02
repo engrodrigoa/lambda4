@@ -41,7 +41,7 @@ from typing import Protocol
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
 
-from pipelines.lc214.router import Index, Plan, route  # noqa: E402
+from pipelines.lc214.router import Index, Plan, RtcIndex, route  # noqa: E402
 
 TOP_K = int(os.getenv("LC214_TOP_K", "5"))
 NUM_CTX = int(os.getenv("LC214_NUM_CTX", "6144"))
@@ -310,11 +310,16 @@ def assemble(store: Store, plan: Plan, hits: list[Hit], qvec: list[float], budge
     return blocks, dropped
 
 
+def needs_vectors(plan: Plan) -> bool:
+    """vector, combined, and a question about a cClassTrib (ADR 0010: the bridge's provisions are its anchors)."""
+    return plan.route in ("vector", "combined") or (plan.route == "rtc" and plan.intent == "question")
+
+
 def retrieve(question: str, store: Store, encode: Callable[[str], list[float]], index: Index | None = None,
-             k: int = TOP_K) -> Retrieval:
-    plan = route(question, index or Index(store.ids()))
+             k: int = TOP_K, rtc: RtcIndex | None = None) -> Retrieval:
+    plan = route(question, index or Index(store.ids()), rtc)
     result = Retrieval(question, plan, budget=context_budget(question))
-    if plan.route not in ("vector", "combined"):
+    if not needs_vectors(plan):
         return result
     qvec = encode(question)
     result.hits = store.search(qvec, k)

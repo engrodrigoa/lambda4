@@ -105,3 +105,12 @@ def test_history_markdown_lists_the_classifications():
     md = logic.history_markdown([{"question": "q?", "answer": "a.", "outcome": "answered", "trace_id": "t1",
                                   "classes": {"codes": ["410002", "410026"]}}])
     assert "Classificações (cClassTrib) nesses dispositivos: 410002, 410026" in md
+
+
+def test_rtc_outcome_card_and_number_warning():
+    assert logic.outcome_of("rtc", True, None, "lookup") == "classification"
+    assert logic.outcome_of("rtc", True, None, "question") == "answered"
+    assert "classification" in logic.LINE_OUTCOMES and logic.OUTCOME_LABEL["classification"][0].startswith("Classif")
+    assert logic.rtc_card_title(["200032"], "0d4b073da96db8d0") == (
+        "Classificação oficial cClassTrib 200032 — dados da tabela da Receita, versão 0d4b073da96d")
+    assert "75%" in logic.numbers_warning(["75%"]) and "Confira" in logic.numbers_warning(["75%"])

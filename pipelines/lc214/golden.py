@@ -15,11 +15,18 @@ evaluation uses them (lc05) and whenever the law changes:
 
 and the router (router.py, ADR 0012), which is deterministic, so any miss is a bug, not a score:
 
-    R1 route         every phrasing of a case takes the case's route (sql | combined | vector | clarify)
+    R1 route         every phrasing of a case takes the case's route (sql | combined | vector | clarify | rtc)
     R2 anchors       sql: the anchors are the expected ids; combined: the case's `anchors`; clarify: the options
-                     are the expected ids (ambiguous) or the citation is reported missing (not_found)
+                     are the expected ids (ambiguous) or the citation is reported missing (not_found); rtc: the
+                     anchors are the case's `anchors` and the intent is lookup (rtc_lookup) or question
+                     (rtc_question); rtc_missing: the code is reported missing from the table
     R3 self-refs     the citations the law makes to itself resolve (>= LC214_MIN_SELF_REF): a parser regression
                      shows up on 1,335 real citations, not only on the handful in the set
+
+The rtc cases (lambda4 ADR 0010) need the cClassTrib table, which is not in the lake: the contract builds the router's
+RtcIndex from the cases themselves (each rtc_lookup / rtc_question declares its `cclasstrib`, `grupo` and the
+provisions the bridge links as `anchors`), so the contract stays without a database. Whether those declarations
+match the live table and bridge is checked by lc05, which has the database (`rtc_routing` in its report).
 
 A case with `known_issue` documents a failure we know about: its violations are reported, not fatal. Strict: when
 it stops failing, the contract fails until the marker is removed (the same rule as an xfail(strict=True)).
@@ -44,7 +51,7 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")
 from pipelines.commons.logger import get_logger, log_event  # noqa: E402
 from pipelines.commons.step import current_step  # noqa: E402
 from pipelines.lc214.lake import Lake, LakeError, k_manifest, k_silver, lake_from_env  # noqa: E402
-from pipelines.lc214.router import Index, route, self_references  # noqa: E402
+from pipelines.lc214.router import Index, RtcEntry, RtcIndex, route, self_references  # noqa: E402
 
 logger = get_logger("lc214_golden")
 
@@ -66,8 +73,14 @@ TYPES = {
     "combined": ("combined", {"answer"}),
     "ambiguous": ("clarify", {"ask_path"}),
     "not_found": ("clarify", {"report_missing"}),
+    "rtc_lookup": ("rtc", {"answer"}),               # ADR 0010: a cClassTrib looked up (the table, no LLM)
+    "rtc_question": ("rtc", {"answer"}),             # a question about a cClassTrib (bridge anchors + vectors + LLM)
+    "rtc_missing": ("clarify", {"report_missing"}),  # a code named after a keyword that the table does not have
 }
-EMPTY_EXPECTED = {"no_answer", "not_found"}
+RTC_TYPES = {"rtc_lookup", "rtc_question"}
+RTC_GROUPS = {"IBSCBS", "IS"}
+CCLASSTRIB = re.compile(r"^\d{6}$")
+EMPTY_EXPECTED = {"no_answer", "not_found", "rtc_missing"}
 STATUSES = {"revogado", "vetado"}
 MODES = {"all", "any"}
 SCOPES = {"now", "annexes", "future_project"}
@@ -135,11 +148,20 @@ def validate_schema(golden: dict) -> list[dict]:
             if route != "clarify" and c.get("mode") not in MODES:
                 bad(cid, "G1_mode", f"mode must be one of {sorted(MODES)}")
         anchors = c.get("anchors")
+        if ctype in RTC_TYPES or ctype == "rtc_missing":
+            code = c.get("cclasstrib")
+            if not isinstance(code, str) or not CCLASSTRIB.fullmatch(code):     # unquoted, 000001 would be 1
+                bad(cid, "G1_cclasstrib", "an rtc case names its six-digit `cclasstrib` as a quoted string")
         if ctype == "combined":
             if not anchors or not all(PROVISION_ID.fullmatch(str(a)) for a in anchors):
                 bad(cid, "G1_anchors", "a combined case lists the cited provisions in `anchors`")
+        elif ctype in RTC_TYPES:
+            if c.get("grupo", "IBSCBS") not in RTC_GROUPS:
+                bad(cid, "G1_grupo", f"grupo must be one of {sorted(RTC_GROUPS)}")
+            if not isinstance(anchors, list) or not all(PROVISION_ID.fullmatch(str(a)) for a in anchors):
+                bad(cid, "G1_anchors", "an rtc case lists the provisions the bridge links in `anchors` ([] if none)")
         elif anchors is not None:
-            bad(cid, "G1_anchors", "only combined cases have `anchors` (sql anchors are the expected ids)")
+            bad(cid, "G1_anchors", "only combined and rtc cases have `anchors` (sql anchors are the expected ids)")
         if ctype in ("status", "out_of_scope") and c.get("expected_status") not in STATUSES:
             bad(cid, "G1_expected_status", f"expected_status must be one of {sorted(STATUSES)}")
         if ctype not in ("status", "out_of_scope") and "expected_status" in c:
@@ -180,7 +202,15 @@ def chunks_needed(expected: list[str], index: dict[str, set[str]]) -> int:
     return len(groups)
 
 
-def routing_violations(case: dict, index: Index) -> list[dict]:
+def contract_rtc_index(golden: dict) -> RtcIndex:
+    """The cClassTrib table as the rtc cases declare it (code, group, bridge anchors): the router's input in the
+    contract, without a database."""
+    entries = {(str(c["cclasstrib"]), c.get("grupo", "IBSCBS")): tuple(c.get("anchors") or [])
+               for c in golden.get("cases") or [] if c.get("type") in RTC_TYPES and c.get("cclasstrib")}
+    return RtcIndex(RtcEntry(code, grupo, anchors) for (code, grupo), anchors in entries.items())
+
+
+def routing_violations(case: dict, index: Index, rtc: RtcIndex | None = None) -> list[dict]:
     """R1/R2 for every phrasing of a case: the router is deterministic, so the expectation is exact."""
     out, ctype = [], case.get("type")
     if ctype not in TYPES:
@@ -188,7 +218,7 @@ def routing_violations(case: dict, index: Index) -> list[dict]:
     want_route = TYPES[ctype][0]
     expected = sorted(case.get("expected") or [])
     for name, question in (case.get("questions") or {}).items():
-        plan = route(str(question), index)
+        plan = route(str(question), index, rtc)
 
         def bad(rule, detail, _name=name):
             out.append({"case": case.get("id"), "rule": rule, "detail": f"{_name}: {detail}"})
@@ -204,6 +234,16 @@ def routing_violations(case: dict, index: Index) -> list[dict]:
             bad("R2_options", f"options {plan.options}, expected {expected}")
         elif ctype == "not_found" and not plan.missing:
             bad("R2_missing", f"expected a missing citation, got {plan.intent}")
+        elif ctype in RTC_TYPES:
+            want_intent = "lookup" if ctype == "rtc_lookup" else "question"
+            if plan.intent != want_intent:
+                bad("R2_intent", f"intent {plan.intent}, expected {want_intent}")
+            elif sorted(plan.anchors) != sorted(case.get("anchors") or []):
+                bad("R2_anchors", f"anchors {plan.anchors}, expected {case.get('anchors')}")
+            elif str(case.get("cclasstrib")) not in plan.codes:
+                bad("R2_codes", f"codes {plan.codes}, expected {case.get('cclasstrib')}")
+        elif ctype == "rtc_missing" and str(case.get("cclasstrib")) not in plan.missing_codes:
+            bad("R2_missing", f"expected cClassTrib {case.get('cclasstrib')} reported missing, got {plan.reason()}")
     return out
 
 
@@ -219,6 +259,11 @@ def check(golden: dict, dispositivos: pl.DataFrame, chunks: pl.DataFrame, curren
             .iter_rows(named=True)}
     chunk_of = chunk_index(chunks)
     index = Index(dispositivos["dispositivo_id"].to_list())
+    rtc = contract_rtc_index(golden)
+    for c in golden.get("cases") or []:
+        if c.get("type") == "rtc_missing" and str(c.get("cclasstrib")) in rtc:
+            violations.append({"case": c.get("id"), "rule": "G1_cclasstrib", "detail": f"{c.get('cclasstrib')} is "
+                               "declared by an rtc case: a missing code must not be in the table"})
 
     per_case, known, resolved = {}, [], []
     for c in golden.get("cases") or []:
@@ -248,7 +293,7 @@ def check(golden: dict, dispositivos: pl.DataFrame, chunks: pl.DataFrame, curren
                     bad("G6_retrievable", f"{pid} is in no chunk: a vector search can never return it")
             if c.get("mode") == "all" and needed > k:
                 bad("G6_retrievable", f"needs {needed} chunks, more than k={k}: coverage@{k} cannot reach 1")
-        routed = routing_violations(c, index)
+        routed = routing_violations(c, index, rtc)
         found.extend(routed)
         per_case[cid] = {"type": ctype, "route": c.get("route"), "scope": c.get("scope", "now"),
                          "expected": len(expected), "chunks_needed": needed,

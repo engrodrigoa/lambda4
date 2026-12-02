@@ -2,13 +2,13 @@
 # Written by `python -m pipelines.lc214.lc05_eval --write-baseline`. Review it like a label change:
 # a lower baseline accepts a worse retriever. The gate fails a run below baseline - LC214_EVAL_TOLERANCE_CASES / n.
 eval_version: '1'
-measured_at: '2026-11-28T23:27:34Z'
+measured_at: '2026-12-02T11:35:22Z'
 fingerprint:
   law_version: 688c11ab8f25
   parser_version: '2'
   chunker_version: '1'
   embedding_model: BAAI/bge-m3
-  golden_sha: 80f2f912218e
+  golden_sha: 2c832e6be991
   k: 5
   retriever:
     anchor_max_tokens: 2000

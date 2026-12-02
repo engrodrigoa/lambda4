@@ -1,7 +1,7 @@
 # ADR 0010 — The LC 214 RAG reads the cClassTrib reference (RTC) through the bridge
 
-**Status:** accepted (2026-11-29). Levels 1 and 2 are the plan of work, one PR each; level 3 is deferred until 1
-and 2 are measured.
+**Status:** accepted (2026-11-29). Level 1 implemented 2026-11-29 (PR #17), level 2 implemented 2026-12-02 (see
+"Implementation notes"); level 3 is deferred until 1 and 2 are measured.
 
 ## Context
 
@@ -88,3 +88,30 @@ levels 1 and 2 have run in the chat and their numbers are known; it would be the
   text without the explanation. Generating on demand in the chat is out of scope (minutes of CPU per question).
 − A bare six-digit token is a heuristic: the false-positive cases in the golden set are the guard, and a miss there
   fails the router contract on the PR.
+
+## Implementation notes
+
+**Level 1** (PR #17, 2026-11-29): `pipelines/rtc/panel.py`, the expander under "Fundamentos" in the chat.
+
+**Level 2** (2026-12-02), where it differs from or adds to the decision above:
+
+* `router.RtcIndex` / `RtcEntry` (code → group + bridge anchors) is the router's only RTC input; `route(question,
+  index, rtc=None)`. Without it, or with no code in the question, every route is the same as before.
+* `pipelines/rtc/serving.py` loads the table once (rtc04's `read_classes` + `facts`, so the table reads the same in
+  the explanations and in the chat) and gives the index, the lookup text and the facts block. lc06 receives it as
+  `rtc=` and never imports the RTC (lc05, lc06's golden run, the CLI and the chat load it).
+* Lookup without an explanation shows the law's text of the bridge provisions, like `sql`. Trace outcome
+  `classification` for an rtc lookup (no LLM), `answered` / `refusal` for a question.
+* The numbers check (`pipelines/commons/ai/numbers.py`, moved from rtc04) runs on **every** answer the LLM gives,
+  not only on rtc questions: the prompt (law shown + table facts) is the source. Trace column `numeros_sem_fonte`
+  (plus `cclasstrib`, `rtc_sha`); the chat shows a warning; the quality board lists them ("Percentuais sem fonte")
+  and counts answers by route. It is recorded and shown, not gated yet: no baseline can say "may not grow" before
+  the first measured runs.
+* Golden set: types `rtc_lookup`, `rtc_question`, `rtc_missing` (5 cases, `rtc_question-01` in the dev subset).
+  The contract builds its RtcIndex **from the cases' own declarations** (code, group, anchors), so it keeps running
+  without a database; lc05 routes the same cases with the live table and reports `rtc_routing.drift` (WARN
+  `lc214_eval_rtc_drift`), which catches a table or bridge that moved under the labels.
+* The false positives (money, date, CEP, numbers of laws and documents) are router unit tests
+  (`tests/test_lc214_router_rtc.py`), not golden cases: as vector phrasings they would enter lc05's metrics.
+* CI gate: `scripts/lc214_ci_gate.sh` applies `rtc_schema.sql` to `lambda_ci` and runs rtc02 + rtc03 there,
+  reading the live lake's RTC landing (`RTC_LAKE`, read only).
