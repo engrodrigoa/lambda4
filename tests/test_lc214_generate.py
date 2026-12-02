@@ -467,8 +467,8 @@ def test_the_committed_golden_set_has_a_dev_subset_of_every_behavior():
     golden = load_golden()
     dev = [c for c in golden["cases"] if c["id"] in gen.dev_cases(golden)]
     assert {c["behavior"] for c in dev} == {"answer", "abstain", "cite_external"}
-    assert {c["route"] for c in dev} == {"vector", "combined"}
-    assert 8 <= sum(len(c["questions"]) for c in dev) <= 14
+    assert {c["route"] for c in dev} == {"vector", "combined", "rtc"}            # rtc: ADR 0010
+    assert 8 <= sum(len(c["questions"]) for c in dev) <= 16
 
 
 # --------------------------------------------------------------------------- patch 1.2: prompt variants
@@ -798,3 +798,59 @@ def test_the_answer_gate_counts_cases():
     regressions, _ = gen.gen_gate(two_less, base, tolerance_cases=1)
     assert sorted({(r["metric"], r["delta_cases"]) for r in regressions}) == [
         ("answered", -2.0), ("citation_recall", -2.0), ("refusal_accuracy", -2.0)]
+
+
+# --------------------------------------------------------------------------- route rtc (lambda4 ADR 0010)
+def _rtc_table():
+    from datetime import date
+    from decimal import Decimal
+
+    from pipelines.rtc import serving as sv
+    from pipelines.rtc.rtc04_explain import Classe
+
+    c = Classe(7, "IBSCBS", "123456", "Remessa para filial", cst="410", tratamento="Não incidência",
+               reducoes={"CBS": Decimal("60")}, dt_inicio_vigencia=date(2026, 1, 1),
+               ponte=[{"outcome": "resolved", "dispositivo_id": P + "1"}])
+    return sv.build([c], {}, "rtcsha0123456789", today=date(2026, 12, 2))
+
+
+def test_a_cclasstrib_lookup_shows_the_table_and_the_law_without_the_llm():
+    llm = FakeLLM()
+    a = gen.answer("o que é a cClassTrib 123456?", FakeStore(), encode, llm, rtc=_rtc_table())
+    assert (a.route, a.intent, a.codes, a.rtc_sha) == ("rtc", "lookup", ["123456"], "rtcsha0123456789")
+    assert not llm.calls and a.answerable and a.valid_ids == [P + "1"]
+    assert a.answer.startswith("cClassTrib 123456: Remessa para filial") and "Art. 1º Remessa entre" in a.answer
+
+
+def test_a_question_about_a_code_puts_the_facts_after_the_law_and_cites_only_the_law():
+    llm = FakeLLM()
+    a = gen.answer("a cClassTrib 123456 alcança a filial?", FakeStore(ranking=()), encode, llm, rtc=_rtc_table())
+    prompt = llm.calls[0]["prompt"]
+    assert a.route == "rtc" and a.intent == "question" and a.blocks == [P + "1"]      # the bridge anchor, no vectors
+    assert prompt.index("Art. 1º Remessa") < prompt.index("Dados da tabela oficial") < prompt.index("Pergunta:")
+    assert "Redução da alíquota: CBS 60%" in prompt and a.answerable and a.numbers_without_source == []
+
+
+def test_a_percentage_no_source_states_is_recorded():
+    body = dict(REPLIES["grounded"])
+    body["response"] = json.dumps({"answerable": True, "answer": "Há redução de 75% conforme o art. 1º, e 60% na "
+                                   "tabela.", "citations": [{"artigo": "1", "dispositivo": "caput"}]})
+
+    class Percent(FakeLLM):
+        def generate(self, system, prompt, schema, options):
+            super().generate(system, prompt, schema, options)
+            return body
+
+    a = gen.answer("a cClassTrib 123456 alcança a filial?", FakeStore(), encode, Percent(), rtc=_rtc_table())
+    assert a.answerable and a.numbers_without_source == ["75%"]
+
+
+def test_without_the_table_a_code_is_just_a_vector_question():
+    a, llm = _answer("o que é a cClassTrib 123456?")
+    assert a.route == "vector" and not a.codes and a.rtc_sha is None and llm.calls
+
+
+def test_rtc_prompt_is_part_of_the_prompt_version(monkeypatch):
+    before = gen.prompt_version()
+    monkeypatch.setattr(gen, "RTC_PROMPT", gen.RTC_PROMPT + " ")
+    assert gen.prompt_version() != before

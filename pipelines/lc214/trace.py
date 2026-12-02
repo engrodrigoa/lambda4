@@ -37,7 +37,7 @@ COLUMNS = ("trace_id", "started_at", "app", "session_id", "turn", "case_id", "ph
            "anchors", "context_art_ids", "hit_chunk_ids", "top1_distance", "context_tokens", "model", "model_digest",
            "variant", "num_ctx", "prompt_tokens", "completion_tokens", "retrieval_ms", "load_ms", "prompt_eval_ms",
            "eval_ms", "total_ms", "answerable", "outcome", "refusal_reason", "citations", "answer", "fingerprint",
-           "llm_call_id", "run_id", "task_id", "error", "queue_ms")
+           "llm_call_id", "run_id", "task_id", "error", "queue_ms", "cclasstrib", "rtc_sha", "numeros_sem_fonte")
 
 
 def recording_enabled() -> bool:
@@ -56,11 +56,14 @@ def _ms(seconds: float | None) -> int | None:
     return round(seconds * 1000) if isinstance(seconds, (int, float)) else None
 
 
-def outcome_of(route: str, answerable: bool, refusal: str | None, error: str | None = None) -> str:
+def outcome_of(route: str, answerable: bool, refusal: str | None, error: str | None = None,
+               intent: str | None = None) -> str:
     if error:
         return "error"
     if route == "sql":
         return "structure"
+    if route == "rtc" and intent == "lookup":                  # the official table's facts, no LLM (ADR 0010)
+        return "classification"
     if refusal == "clarify":
         return "clarify"
     return "answered" if answerable else "refusal"
@@ -89,13 +92,16 @@ def row_from_answer(a, *, trace_id: str, started_at: datetime, app: str, retriev
         "prompt_tokens": a.prompt_eval_count, "completion_tokens": a.eval_count,
         "retrieval_ms": _ms(retrieval_s), "load_ms": _ms(a.load_s), "prompt_eval_ms": _ms(a.prompt_eval_s),
         "eval_ms": _ms(a.eval_s), "total_ms": _ms(total_s),
-        "answerable": a.reply_answerable, "outcome": outcome_of(a.route, a.answerable, a.refusal, error),
+        "answerable": a.reply_answerable, "outcome": outcome_of(a.route, a.answerable, a.refusal, error, getattr(a, "intent", None)),
         "refusal_reason": a.refusal,
         "citations": [{"text": c.get("text"), "ids": c.get("ids"), "status": c.get("status")}
-                      for c in a.counted] if a.llm_called or a.route == "sql" else [],
+                      for c in a.counted] if a.llm_called or a.route in ("sql", "rtc") else [],
         "answer": a.answer, "fingerprint": fingerprint, "llm_call_id": llm_call_id,
         "run_id": step.run_id, "task_id": step.step, "error": error,
         "queue_ms": _ms(getattr(a, "queue_s", None)),
+        "cclasstrib": list(getattr(a, "codes", None) or []) or None,
+        "rtc_sha": getattr(a, "rtc_sha", None),
+        "numeros_sem_fonte": list(getattr(a, "numbers_without_source", None) or []) or None,
     }
 
 

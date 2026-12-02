@@ -679,3 +679,74 @@ cases:
       fiscal: "O que diz o art. 600?"
     expected: []
     assess: "the law ends at art. 544: say it does not exist"
+
+  # ------------------------------------------------------------------ cClassTrib (lambda4 ADR 0010, route rtc)
+  # The official classification table of the Receita, read through the bridge (ai.rtc_lc214_fundamento). `anchors` are
+  # the provisions the bridge links to the code (what the router makes mandatory); the contract builds its table from
+  # these declarations, lc05 checks them against the live table and bridge. Labels checked on 2026-12-02 against table
+  # 0d4b073da96d and law 688c11ab8f25. Money, dates, CEPs and law numbers that look like codes are router unit tests
+  # (tests/test_lc214_router_rtc.py): as golden cases they would enter the vector metrics of lc05.
+  - id: rtc_lookup-01
+    type: rtc_lookup
+    route: rtc
+    behavior: answer
+    cclasstrib: "200032"
+    grupo: IBSCBS
+    questions:
+      fiscal: "O que é a cClassTrib 200032?"
+      formal: "Descreva a classificação tributária 200032 da tabela oficial."
+    anchors: [lc214-2025:art-133]
+    expected: [lc214-2025:art-133]
+    mode: all
+    assess: "medicamentos (60% reduction): the table's facts and the stored explanation, no LLM"
+
+  - id: rtc_lookup-02
+    type: rtc_lookup
+    route: rtc
+    behavior: answer
+    cclasstrib: "000001"
+    grupo: IS
+    questions:
+      fiscal: "O que abrange a cClassTrib 000001 do Imposto Seletivo?"
+    anchors: [lc214-2025:art-412:inc-I]
+    expected: [lc214-2025:art-412:inc-I]
+    mode: all
+    assess: "000001 exists in both groups (IBSCBS has no anchor): 'Imposto Seletivo' keeps the IS row only"
+
+  - id: rtc_question-01
+    type: rtc_question
+    route: rtc
+    behavior: answer
+    cclasstrib: "200032"
+    grupo: IBSCBS
+    questions:
+      fiscal: "A cClassTrib 200032 vale para medicamento feito em farmácia de manipulação?"
+      formal: "A redução de alíquotas da classificação tributária 200032 alcança os medicamentos produzidos por farmácias de manipulação?"
+    anchors: [lc214-2025:art-133]
+    expected: [lc214-2025:art-133]
+    mode: any
+    dev: true
+    assess: "the caput of art. 133 names farmácias de manipulação; the 60% comes from the law and the table, never invented"
+
+  - id: rtc_question-02
+    type: rtc_question
+    route: rtc
+    behavior: answer
+    cclasstrib: "515001"
+    grupo: IBSCBS
+    questions:
+      fiscal: "Na cClassTrib 515001, quem recolhe o IBS e a CBS quando o diferimento termina?"
+    anchors: [lc214-2025:art-138:par-2]
+    expected: [lc214-2025:art-138:par-6]
+    mode: any
+    assess: "the bridge points at § 2º (the deferral); the answer is in § 6º of the same article"
+
+  - id: rtc_missing-01
+    type: rtc_missing
+    route: clarify
+    behavior: report_missing
+    cclasstrib: "999999"
+    questions:
+      fiscal: "Qual é o tratamento da cClassTrib 999999?"
+    expected: []
+    assess: "no such code in the current table: say so, never guess"

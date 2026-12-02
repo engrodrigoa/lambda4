@@ -22,8 +22,10 @@ on:
       - "pipelines/commons/run_script.py"
       - "apps/lc214_chat/**"
       - "infra/postgres/lc214_schema.sql"
+      - "infra/postgres/rtc_schema.sql"
       - "scripts/lc214_ci_gate.sh"
       - "tests/test_lc214_*.py"
+      - "tests/test_rtc_*.py"
       - ".github/workflows/lc214-gate.yml"
     types: [opened, synchronize, reopened, labeled]
   workflow_dispatch:

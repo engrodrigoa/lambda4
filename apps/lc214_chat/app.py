@@ -49,6 +49,7 @@ from pipelines.lc214 import retriever as rt  # noqa: E402
 from pipelines.lc214 import trace as tr  # noqa: E402
 from pipelines.lc214.router import Index, route  # noqa: E402
 from pipelines.rtc import panel  # noqa: E402
+from pipelines.rtc import serving as rtc_serving  # noqa: E402
 
 st.set_page_config(page_title="LC 214 · conversa com a lei · Lambda4", page_icon="⚖️", layout="wide")
 st.markdown("""
@@ -65,6 +66,7 @@ EXAMPLES = [
     "o art. 6º se aplica a transferência entre filiais?",
     "Qual é o prazo para recolhimento do IBS?",
     "art. 138",
+    "o que é a cClassTrib 200032?",
 ]
 
 
@@ -175,6 +177,25 @@ def rtc_bridge() -> list[dict]:
         conn.close()
 
 
+@st.cache_resource(ttl=600)
+def rtc_table():
+    """The official cClassTrib table for the route rtc (ADR 0010, level 2); None when the RTC is not loaded."""
+    conn = connect()
+    try:
+        with conn.cursor() as cur:
+            return rtc_serving.load(cur)
+    finally:
+        conn.close()
+
+
+def rtc_or_none():
+    try:
+        return rtc_table()
+    except Exception as exc:  # noqa: BLE001 - without the table the RAG answers as before ADR 0010 (not cached)
+        print(f"lc214-chat: rtc table unavailable: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return None
+
+
 def rtc_classes(cited: list[str]) -> dict:
     try:
         items = panel.panel(cited, rtc_bridge()) if cited else []
@@ -188,14 +209,17 @@ def rtc_classes(cited: list[str]) -> dict:
 def ask(question: str, turn: int, show_context: bool, on_wait=None) -> dict:
     model = embedding_model()
     client = logic.GatedLLM(llm(), llm_gate(), "outra pergunta", on_wait, max_wait_s=gen.TIMEOUT_S + 60)
+    table = rtc_or_none()
     conn = connect()
     t0 = time.monotonic()
     try:
         with conn.cursor() as cur:
             store = rt.PgStore(cur)
             a = gen.answer(question, store, lambda q: encode_query(model, q), client, index=Index(store.ids()),
-                           app="lc214_chat", trace={"session_id": st.session_state.session_id, "turn": turn})
-            context = rt.retrieve(question, store, lambda q: encode_query(model, q)).context() if show_context else None
+                           app="lc214_chat", trace={"session_id": st.session_state.session_id, "turn": turn},
+                           rtc=table)
+            context = rt.retrieve(question, store, lambda q: encode_query(model, q),
+                                  rtc=table.index if table else None).context() if show_context else None
             citations = logic.cited(a.counted) if a.answerable else []
             # what the reader verifies: the cited provisions, or the looked-up ones (sql route: no LLM, no citations)
             shown = [c["id"] for c in citations] or (route(question, Index(store.ids())).anchors
@@ -204,7 +228,11 @@ def ask(question: str, turn: int, show_context: bool, on_wait=None) -> dict:
         conn.close()
     trace_id = last_trace_id(st.session_state.session_id, turn)
     return {
-        "question": question, "answer": a.answer, "outcome": logic.outcome_of(a.route, a.answerable, a.refusal),
+        "question": question, "answer": a.answer,
+        "outcome": logic.outcome_of(a.route, a.answerable, a.refusal, a.intent),
+        "codes": a.codes, "rtc_sha": a.rtc_sha, "numbers": a.numbers_without_source,
+        # a question about a code: the table's facts the model read, shown as a card (lookups show them as the answer)
+        "rtc_facts": table.facts_block(a.codes, question) if table and a.codes and a.intent == "question" else None,
         "refusal": a.refusal, "route": a.route, "citations": citations, "classes": rtc_classes(shown),
         "dropped": logic.dropped(a.counted), "blocks": a.blocks, "model_said": a.reply_answer,
         "timing": logic.Timing(None, a.load_s, a.prompt_eval_s, a.eval_s, round(time.monotonic() - t0, 1),
@@ -239,6 +267,8 @@ with st.sidebar:
         st.caption(f"Versão da lei **{facts['law']}** · {facts['provisions']:,} dispositivos · "
                    f"{facts['chunks']} chunks")
         st.caption(f"Embedding: `{facts['embedding']}`")
+        if table := rtc_or_none():
+            st.caption(f"Tabela cClassTrib **{(table.rtc_sha or '?')[:12]}** · {len(table.index)} códigos vigentes")
     except Exception as exc:  # noqa: BLE001 - the page must say why it cannot answer
         st.error(f"Postgres indisponível: {exc}")
     st.caption(f"LLM: `{gen.GEN_MODEL}` (Ollama, CPU) · prompt `{gen.prompt_spec().name}`")
@@ -248,7 +278,9 @@ with st.sidebar:
     st.markdown("**Como funciona**\n\n1. O roteador lê citações (\"art. 6º, § 2º\"): citação pura vira consulta "
                 "direta ao texto, sem LLM.\n2. Pergunta aberta: busca vetorial exata no pgvector, artigo inteiro no "
                 "contexto.\n3. O modelo responde em JSON com citações; só aparece o que cita um dispositivo **que "
-                "estava no contexto**. Senão: *não consta*.")
+                "estava no contexto**. Senão: *não consta*.\n4. Um código cClassTrib (\"200032\") traz a tabela "
+                "oficial da Receita: consulta direta, ou pergunta com os dispositivos que a tabela indica como "
+                "âncoras.")
     st.caption(f"Sessão `{st.session_state.session_id}` · cada resposta gera um trace (Grafana: LC 214 · Saúde)")
     if st.session_state.turns:
         st.download_button("Baixar a conversa (.md)", logic.history_markdown(st.session_state.turns),
@@ -267,7 +299,13 @@ def render(t: dict, i: int) -> None:
     label, color = logic.OUTCOME_LABEL.get(t["outcome"], (t["outcome"], "gray"))
     st.markdown(f'<span class="lc-badge" style="color:{color}">{label}</span>'
                 f'<span class="lc-meta">{logic.meta_line(t["route"], t["timing"])}</span>', unsafe_allow_html=True)
-    st.markdown(logic.law_markdown(t["answer"]) if t["outcome"] == "structure" else logic.md_escape(t["answer"]))
+    st.markdown(logic.law_markdown(t["answer"]) if t["outcome"] in logic.LINE_OUTCOMES
+                else logic.md_escape(t["answer"]))
+    if t.get("numbers"):
+        st.warning(logic.numbers_warning(t["numbers"]))
+    if t.get("rtc_facts"):
+        with st.expander(logic.rtc_card_title(t.get("codes") or [], t.get("rtc_sha"))):
+            st.markdown(logic.law_markdown(t["rtc_facts"]))
     if t["outcome"] == "refusal" and t.get("refusal"):
         st.caption("Por quê: " + logic.REFUSAL_EXPLAINED.get(t["refusal"], t["refusal"])
                    + (f" — o modelo disse: “{t['model_said']}”" if t.get("model_said") else ""))

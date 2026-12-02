@@ -160,6 +160,11 @@ Regra de acesso: sempre usar o IP/nome Tailscale, nunca o IP da LAN.
   (`ai.rtc_lc214_fundamento`) and the `rtc.*` views. Level 1 = reverse panel under Fundamentos (SQL, no LLM);
   level 2 = route `rtc` (existing cClassTrib code -> facts + stored explanation, or bridge provisions as anchors
   for lc06; table facts are shown, never cited); level 3 = classification from a described operation (deferred).
+  Level 2 code: `router.RtcIndex` + `route(..., rtc=)`, `pipelines/rtc/serving.py` (loaded by the caller, passed
+  to lc06 as `rtc=`), percentages check for every LLM answer (`pipelines/commons/ai/numbers.py`, trace
+  `numeros_sem_fonte`), trace `cclasstrib`/`rtc_sha`, outcome `classification`; golden types rtc_lookup /
+  rtc_question / rtc_missing (contract index from the cases; lc05 `rtc_routing` checks the live table); the CI gate
+  loads the RTC into `lambda_ci`.
 
 ## Model policy (set by the owner)
 - Use **Opus 5.5** to write/generate code (precision); **Sonnet 5.5** for general discussion and planning (token economy). Prioritize Opus 5.5 when in doubt about code correctness.

@@ -8,7 +8,8 @@
 #   * data:  database `lambda_ci` (same Postgres + pgvector, own `ai` schema): the live `lambda.ai.*` is never touched.
 #            It persists between runs: embeddings sync by set difference, so only chunks this change altered re-embed.
 #   * lake:  a temporary folder; the PDF is the lake's CURRENT version (no request to the Câmara site: a source that is
-#            down must not fail a pull request).
+#            down must not fail a pull request). The cClassTrib table (ADR 0010) is read, never written, from the live
+#            lake's RTC landing (RTC_LAKE) and loaded into lambda_ci with its bridge, for the rtc cases of lc05/lc06.
 #   * audit: pipeline `lc214_ci`, run id ci__<ref>__<sha12>: the gate's runs show up in audit and in Grafana.
 #   * models: the shared HF cache and Ollama, offline.
 # Before judging, the baseline ratchet (pipelines/lc214/baseline_ratchet.py) refuses a baseline lowered without the PR
@@ -36,6 +37,7 @@ set +e; $PY -m pipelines.lc214.baseline_ratchet --base-ref "${BASE_REF:-origin/m
 say "database lambda_ci (idempotent DDL)"
 psql -d lambda -tAc "SELECT 1 FROM pg_database WHERE datname = 'lambda_ci'" | grep -q 1 || createdb lambda_ci
 psql -d lambda_ci -v ON_ERROR_STOP=1 -q -f infra/postgres/lc214_schema.sql 2>&1 | grep -v NOTICE || true
+psql -d lambda_ci -v ON_ERROR_STOP=1 -q -f infra/postgres/rtc_schema.sql 2>&1 | grep -v NOTICE || true
 
 say "lake: the current PDF of the live lake -> $WORK"
 PDF=$($PY -c "import json;m=json.load(open('/mnt/datalake/lake/landing/lc214/manifest.json'));\
@@ -47,6 +49,11 @@ $R --task build_chunks --layer silver -- pipelines.lc214.lc03_chunks --tokens to
 $R --task golden_contract --layer quality -- pipelines.lc214.golden
 $R --task load_postgres --layer ai -- pipelines.lc214.lc04_load || [[ $? == 99 ]]
 $R --task embed_chunks --layer ai -- pipelines.lc214.lc04_embed || [[ $? == 99 ]]
+
+say "cClassTrib table + bridge into lambda_ci (ADR 0010; the live lake's RTC landing, read only)"
+export RTC_LAKE=file:///mnt/datalake/lake
+$R --task rtc_load_reference --layer bronze -- pipelines.rtc.rtc02_load || [[ $? == 99 ]]
+$R --task rtc_link_lc214 --layer ai -- pipelines.rtc.rtc03_lc214 || [[ $? == 99 ]]
 
 say "retrieval gate (lc05) vs pipelines/lc214/eval_baseline.yml"
 $R --task evaluate_retrieval --layer quality -- pipelines.lc214.lc05_eval --lake none

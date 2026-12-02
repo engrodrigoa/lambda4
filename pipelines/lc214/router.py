@@ -6,6 +6,9 @@
     "vendi pra filial, incide IBS?"            -> vector    no citation
     "o que diz a alínea a do art. 57?"         -> clarify   3 alíneas "a" in art. 57: ask for the full path
     "o que diz o art. 600?"                    -> clarify   no such provision: say so, never guess
+    "o que é a cClassTrib 410026?"             -> rtc       lookup: the official table's facts, no LLM (ADR 0010)
+    "a 410026 permite crédito na doação?"      -> rtc       question: the bridge's provisions are anchors + vectors
+    "qual a cClassTrib 999999?"                -> clarify   no such code in the current table: say so
 
 Why not vectors for everything: an embedding retrieves similar text, not identifiers (ADR 0005). "art. 6º" in a
 question does not bring art. 6º back, and the auditor who cited it expects it in the answer.
@@ -14,6 +17,12 @@ A citation is read in both orders: the chat order (big to small: "art. 12, § 2�
 (small to big: "alínea a do inciso III do § 2º do art. 12", how the law cites itself: 895 times in its own text).
 A citation of ANOTHER law ("art. 14 do Código Tributário Nacional", "art. 243 da Lei nº 6.404") is not an anchor:
 it is reported as `foreign`, the question goes to vectors, and the answer must say the rule lives elsewhere.
+
+A cClassTrib code (the official classification of the Receita's table, ADR 0010) is read only when it EXISTS in the
+current table: after a keyword ("cClassTrib", "classe/classificação tributária", "código de classificação") any
+six-digit token is taken as a code (a missing one asks back); without a keyword a bare six-digit token is a code only
+when it is in the table and is not money, a date, a CEP or a number of a law. The table reaches the router as an
+RtcIndex (code -> group + the provisions the bridge links), so the router stays without a database.
 
 The router needs only the set of provision ids (no database): the same code runs in the golden contract (DAG), in
 the unit tests and in the CLI. The CLI renders the SQL answer from Postgres:
@@ -76,6 +85,62 @@ INTENT_TEXT = re.compile(r"o que (?:diz|dispoe|estabelece|preve|determina|fala)|
                          r"transcrev|\bleia\b|\bcit[ae]\b|redacao d[oa]")
 STOP = set("o a os as de do da dos das e em no na nos nas que qual quais um uma me por para com se ao aos esse essa "
            "isso este esta lc 214 lei complementar dispositivo artigo".split())
+
+# cClassTrib (ADR 0010), on accent-free lower text
+RTC_KEYWORD = re.compile(r"\bc\s?class\s?trib\b|\bclass(?:e|ificac(?:ao|oes))\s+tributaria|\bcodigo\s+de\s+classificacao")
+RTC_CODE = re.compile(r"(?<![\d.,/$-])\b(\d{6})\b(?![.,/-]?\d)(?!\s*(?:reais|r\$|%))")
+# what before a bare number says it is something else: money, a CEP, a law or act number, a document
+RTC_NOT_CODE = re.compile(r"(?:r\$|\$|cep|n[ºo.]|numero|lei|decreto|portaria|processo|protocolo|nota|nf-?e?|chave|"
+                          r"telefone|conta|ncm|cnpj|cpf)\s*[:.]?\s*$")
+RTC_STOP = STOP | set("cclasstrib classtrib class trib classe classificacao tributaria codigo tabela oficial receita "
+                      "cst imposto seletivo ibs cbs".split())
+RTC_LOOKUP = re.compile(r"o que (?:e|significa|abrange|cobre|quer dizer)|\bexpli|\bdescri|\bsignifica|\bdetalh|"
+                        r"\bfala sobre\b|\bsobre a\b")
+RTC_IS = re.compile(r"\bimposto seletivo\b")
+
+
+@dataclass(frozen=True)
+class RtcEntry:
+    """One official classification as the router needs it: its tax group and the provisions the bridge links."""
+    cclasstrib: str
+    grupo: str                                       # IBSCBS | IS (the same code may exist in both groups)
+    anchors: tuple[str, ...] = ()
+
+
+class RtcIndex:
+    """The current cClassTrib codes (built from the rtc views + the bridge, or a fixture in tests)."""
+
+    def __init__(self, entries):
+        self.by_code: dict[str, list[RtcEntry]] = {}
+        for e in entries:
+            self.by_code.setdefault(e.cclasstrib, []).append(e)
+
+    def __contains__(self, code: str) -> bool:
+        return code in self.by_code
+
+    def __len__(self) -> int:
+        return len(self.by_code)
+
+    def entries(self, code: str, only_is: bool = False) -> list[RtcEntry]:
+        rows = self.by_code.get(code, [])
+        return [e for e in rows if e.grupo == "IS"] or rows if only_is else rows
+
+
+def wants_is(question: str) -> bool:
+    """The question names the Imposto Seletivo: of a code present in both groups, only the IS rows count."""
+    return bool(RTC_IS.search(_plain(question)))
+
+
+def cclasstrib_mentions(question: str) -> tuple[list[tuple[str, tuple[int, int]]], bool]:
+    """Six-digit tokens that may be a cClassTrib, with their spans, and whether a keyword names the table. Money,
+    dates, CEPs, percentages and numbers of laws or documents are never read as a code."""
+    plain = _plain(question)
+    found = []
+    for m in RTC_CODE.finditer(plain):
+        if RTC_NOT_CODE.search(plain[max(0, m.start() - 14):m.start()]):
+            continue
+        found.append((m.group(1), m.span(1)))
+    return found, bool(RTC_KEYWORD.search(plain))
 
 
 def _plain(text: str) -> str:
@@ -335,35 +400,53 @@ class Index:
 # --------------------------------------------------------------------------- the decision
 @dataclass
 class Plan:
-    route: str                                   # sql | combined | vector | clarify
+    route: str                                   # sql | combined | vector | clarify | rtc
     intent: str                                  # text | status | history | question | ambiguous | not_found | open
+                                                 # | lookup (rtc)
     anchors: list[str] = field(default_factory=list)
     options: dict[str, list[str]] = field(default_factory=dict)     # citation label -> candidate ids (ambiguous)
     missing: list[str] = field(default_factory=list)                # cited provisions that do not exist
     foreign: list[str] = field(default_factory=list)                # citations of other laws
+    codes: list[str] = field(default_factory=list)                  # cClassTrib codes of the current table (rtc)
+    missing_codes: list[str] = field(default_factory=list)          # named after a keyword, not in the table
 
     def reason(self) -> str:
         if self.route == "clarify":
+            if self.missing_codes:
+                return (f"cClassTrib {', '.join(self.missing_codes)} não existe na tabela oficial vigente da Receita"
+                        + (f"; não existe na LC 214: {', '.join(self.missing)}" if self.missing else ""))
             if self.missing:
                 return f"não existe na LC 214: {', '.join(self.missing)}"
             return "; ".join(f"{k} é ambíguo: {len(v)} dispositivos" for k, v in self.options.items())
+        if self.route == "rtc":
+            what = ("consulta à tabela oficial" if self.intent == "lookup" else
+                    "pergunta: os dispositivos que a tabela indica são âncoras, a busca vetorial completa")
+            return f"cClassTrib {', '.join(self.codes)}: {what}" + (
+                f"; outra lei citada: {', '.join(self.foreign)}" if self.foreign else "")
         return {"sql": f"citação ({self.intent}): resposta por consulta exata",
                 "combined": "citação + pergunta: o dispositivo citado é âncora, a busca vetorial completa",
                 "vector": "sem citação da LC 214: busca vetorial"}[self.route] + (
             f"; outra lei citada: {', '.join(self.foreign)}" if self.foreign else "")
 
 
-def _residual_words(plain: str, spans: list[tuple[int, int]]) -> list[str]:
+def _residual_words(plain: str, spans: list[tuple[int, int]], stop: set[str] = STOP) -> list[str]:
     for s, e in sorted(spans, reverse=True):
         plain = plain[:s] + " " + plain[e:]
-    return [w for w in re.findall(r"[a-z]+", plain) if w not in STOP and len(w) > 2]
+    return [w for w in re.findall(r"[a-z]+", plain) if w not in stop and len(w) > 2]
 
 
-def route(question: str, index: Index) -> Plan:
+def route(question: str, index: Index, rtc: RtcIndex | None = None) -> Plan:
+    """The route of a question. `rtc` (the current cClassTrib table) is optional: without it, or with no code in the
+    question, the decision is the same as before ADR 0010."""
     plain = _plain(question)
     cites = parse_citations(question)
     own = [c for c in cites if not c.foreign]
     foreign = [f"{c.label()} ({c.foreign})" for c in cites if c.foreign]
+    mentions, keyword = cclasstrib_mentions(question) if rtc else ([], False)
+    codes = list(dict.fromkeys(code for code, _ in mentions if code in rtc)) if rtc else []
+    missing_codes = list(dict.fromkeys(code for code, _ in mentions if code not in rtc)) if keyword else []
+    if codes or missing_codes:
+        return _route_rtc(plain, own, foreign, index, rtc, mentions, codes, missing_codes)
     if not own:
         return Plan("vector", "open", foreign=foreign)
 
@@ -388,6 +471,32 @@ def route(question: str, index: Index) -> Plan:
     else:
         return Plan("combined", "question", anchors, foreign=foreign)
     return Plan("sql", intent, anchors, foreign=foreign)
+
+
+def _route_rtc(plain: str, own: list[Citation], foreign: list[str], index: Index, rtc: RtcIndex,
+               mentions: list[tuple[str, tuple[int, int]]], codes: list[str], missing_codes: list[str]) -> Plan:
+    """A question that names a cClassTrib (ADR 0010). A code missing from the table, or an LC 214 citation that does
+    not resolve, asks back (never a guess). Otherwise the anchors are the provisions the bridge links to the codes
+    (only the Imposto Seletivo rows when the question says so) plus the LC 214 provisions the question cites."""
+    anchors, options, missing = [], {}, []
+    for c in own:
+        hits = index.resolve(c)
+        if not hits:
+            missing.append(c.label())
+        elif len(hits) > 1:
+            options[c.label()] = hits
+        else:
+            anchors.append(hits[0])
+    if missing_codes or missing or options:
+        return Plan("clarify", "not_found" if (missing_codes or missing) else "ambiguous", anchors, options, missing,
+                    foreign, codes=codes, missing_codes=missing_codes)
+    only_is = bool(RTC_IS.search(plain))
+    bridged = [a for code in codes for e in rtc.entries(code, only_is) for a in e.anchors]
+    anchors = list(dict.fromkeys(bridged + anchors))
+    spans = [span for _, span in mentions] + [c.span for c in own]
+    residual = _residual_words(plain, spans, RTC_STOP)
+    intent = "lookup" if (RTC_LOOKUP.search(plain) or INTENT_TEXT.search(plain) or len(residual) <= 1) else "question"
+    return Plan("rtc", intent, anchors, foreign=foreign, codes=codes)
 
 
 # --------------------------------------------------------------------------- the law as a test corpus

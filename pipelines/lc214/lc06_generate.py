@@ -24,6 +24,15 @@ this step adds the G of RAG and three barriers that decide when the answer is "n
 Routes without the LLM
     sql      the cited provision as structure (router.render_structure), like the router CLI
     clarify  the router's question back (barrier 1)
+    rtc      lookup of a cClassTrib (lambda4 ADR 0010): the official table's facts + the stored explanation (or the
+             law's text when there is none yet)
+
+A question about a cClassTrib (route rtc, intent question) goes to the LLM like a combined one: the provisions the
+bridge links are anchors, the vectors complete the context, and the table's facts come after the law in the prompt
+(RTC_PROMPT). They are facts, never citations: the barriers accept only LC 214 provisions the context showed. Every
+answer is also checked for percentages that neither the context nor the facts state (`numbers_without_source`,
+the rtc04 check): recorded in the trace and flagged by the chat. The table arrives as `rtc` (pipelines/rtc/
+serving.py, loaded by the caller): this module never imports the RTC.
 
 Determinism and the exit 99
     temperature 0 + a fixed seed + num_ctx explicit (Ollama's default 2048 would silently cut the context). The same
@@ -89,6 +98,7 @@ import yaml
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
 
 from pipelines.commons.ai.llm_usage import from_ollama, record_llm_call  # noqa: E402
+from pipelines.commons.ai.numbers import ungrounded_numbers  # noqa: E402
 from pipelines.commons.logger import get_logger, log_event  # noqa: E402
 from pipelines.commons.step import current_step  # noqa: E402
 from pipelines.lc214 import retriever as rt  # noqa: E402
@@ -151,6 +161,11 @@ Regras:
 6. Responda em português, de forma objetiva, em no máximo 5 frases."""
 
 PROMPT = "Contexto (trechos da LC 214/2025):\n{context}\n\nPergunta: {question}"
+# a question about a cClassTrib (ADR 0010): the law first (the cacheable prefix, as in rtc04), then the table's facts
+RTC_PROMPT = ("Contexto (trechos da LC 214/2025):\n{context}\n\n"
+              "Dados da tabela oficial da Receita (cClassTrib). São fatos da tabela, não dispositivos da lei: não os "
+              "liste em \"citations\". Use os percentuais da tabela como estão; não calcule nem invente percentuais.\n"
+              "{facts}\n\nPergunta: {question}")
 FOREIGN_NOTE = "\n\nA pergunta menciona outra norma: {foreign}. A regra dela não está no contexto."
 
 SCHEMA = {
@@ -235,7 +250,7 @@ def prompt_version(spec: PromptSpec | None = None) -> str:
     the ORDER of the schema's properties is the order the model writes them in (Ollama turns the schema into a
     grammar), so it is part of the prompt."""
     spec = spec or prompt_spec()
-    body = json.dumps([spec.system, PROMPT, FOREIGN_NOTE, spec.schema, REFUSAL], ensure_ascii=False)
+    body = json.dumps([spec.system, PROMPT, FOREIGN_NOTE, spec.schema, REFUSAL, RTC_PROMPT], ensure_ascii=False)
     return hashlib.md5(body.encode()).hexdigest()[:12]
 
 
@@ -435,6 +450,9 @@ class Answer:
     eval_s: float | None = None
     queue_s: float | None = None                             # waited for the model before the call (the chat's
                                                              # one-question-at-a-time gate); not part of latency_s
+    codes: list[str] = field(default_factory=list)           # cClassTrib codes the router read (route rtc)
+    rtc_sha: str | None = None                               # version of the official table used (route rtc)
+    numbers_without_source: list[str] = field(default_factory=list)   # percentages neither context nor facts state
 
     @property
     def valid_ids(self) -> list[str]:
@@ -473,8 +491,9 @@ class Answer:
         return {"answerable": self.answerable, "answer": self.answer, "citations": shown if self.answerable else []}
 
 
-def build_prompt(question: str, r: rt.Retrieval) -> str:
-    text = PROMPT.format(context=r.context(), question=question.strip())
+def build_prompt(question: str, r: rt.Retrieval, facts: str | None = None) -> str:
+    text = (RTC_PROMPT.format(context=r.context(), facts=facts, question=question.strip()) if facts else
+            PROMPT.format(context=r.context(), question=question.strip()))
     if r.plan.foreign:
         text += FOREIGN_NOTE.format(foreign="; ".join(r.plan.foreign))
     return text
@@ -512,9 +531,10 @@ def trace_fingerprint(llm: LLM, spec: PromptSpec) -> str:
 def answer(question: str, store: rt.Store, encode: Callable[[str], list[float]], llm: LLM,
            index: Index | None = None, k: int = rt.TOP_K, spec: PromptSpec | None = None,
            decision: str | None = None, tags: dict | None = None, app: str | None = None,
-           trace: dict | None = None) -> Answer:
+           trace: dict | None = None, rtc=None) -> Answer:
     """One question end to end, traced (ai.lc214_trace). `app` names the caller (lc214_generate | lc214_chat |
-    lc214_cli); `trace` adds its context (session_id, turn) to the row; `tags` (case, phrasing) go to both."""
+    lc214_cli); `trace` adds its context (session_id, turn) to the row; `tags` (case, phrasing) go to both. `rtc`
+    is the official cClassTrib table (pipelines.rtc.serving.RtcServing) or None: without it the route never fires."""
     from pipelines.lc214 import trace as tr
 
     spec = spec or prompt_spec()
@@ -523,7 +543,7 @@ def answer(question: str, store: rt.Store, encode: Callable[[str], list[float]],
     a, error = None, None
     try:
         a = _answer(question, store, encode, llm, index, k, spec, decision, {**(tags or {}), "trace_id": trace_id},
-                    state)
+                    state, rtc)
         return a
     except Exception as exc:
         error = f"{type(exc).__name__}: {exc}"[:2000]
@@ -542,15 +562,25 @@ def answer(question: str, store: rt.Store, encode: Callable[[str], list[float]],
 
 
 def _answer(question: str, store: rt.Store, encode: Callable[[str], list[float]], llm: LLM, index: Index | None,
-            k: int, spec: PromptSpec, decision: str | None, tags: dict, state: dict) -> Answer:
+            k: int, spec: PromptSpec, decision: str | None, tags: dict, state: dict, rtc=None) -> Answer:
     decision = decision or DECISION
     index = index or Index(store.ids())
     t_ret = time.monotonic()
-    r = rt.retrieve(question, store, encode, index=index, k=k)
+    r = rt.retrieve(question, store, encode, index=index, k=k, rtc=rtc.index if rtc else None)
     state["retrieval_s"], state["r"] = time.monotonic() - t_ret, r
     a = Answer(question, r.plan.route, r.plan.intent, foreign=list(r.plan.foreign),
                blocks=[b.art_id for b in r.blocks], context_ids=sorted({p for b in r.blocks for p in b.dispositivo_ids}),
-               context_tokens=r.tokens)
+               context_tokens=r.tokens, codes=list(r.plan.codes),
+               rtc_sha=rtc.rtc_sha if rtc and r.plan.codes else None)
+    facts = None
+    if r.plan.route == "rtc":
+        if r.plan.intent == "lookup":                          # the table's facts, no LLM (ADR 0010)
+            a.answerable = True
+            a.answer = rtc.lookup_text(r.plan.codes, question, law_text=lambda anchors: _structure(store, anchors))
+            a.citations = [{"artigo": "", "dispositivo": "", "text": full_label(p), "ids": [p], "status": "valid"}
+                           for p in r.plan.anchors]
+            return a
+        facts = rtc.facts_block(r.plan.codes, question)
 
     if r.plan.route == "sql":                                  # a citation: the text by lookup, no LLM
         a.answerable, a.answer = True, _structure(store, r.plan.anchors)
@@ -564,7 +594,7 @@ def _answer(question: str, store: rt.Store, encode: Callable[[str], list[float]]
         a.refusal = "no_context"
         return a
 
-    prompt = build_prompt(question, r)
+    prompt = build_prompt(question, r, facts)
     a.prompt_words = len((spec.system + "\n" + prompt).split())
     a.prompt_tokens_estimate = rt.llm_tokens(spec.system + "\n" + prompt)
     options = llm_options()
@@ -580,7 +610,10 @@ def _answer(question: str, store: rt.Store, encode: Callable[[str], list[float]]
                         tags={"variant": spec.name, "intent": r.plan.intent, **(tags or {})})
     state["usage"] = usage
     try:
-        return _read_reply(a, resp, index, decision)
+        a = _read_reply(a, resp, index, decision)
+        if a.answerable:                                       # the prompt holds the law shown and the table's facts
+            a.numbers_without_source = ungrounded_numbers(a.answer, prompt)
+        return a
     finally:
         usage.tags.update(usage_outcome(a))
         record_llm_call(usage)
@@ -650,7 +683,9 @@ def same_branch(a: str, b: str) -> bool:
 
 
 def generated(case: dict) -> bool:
-    return case.get("route") in ("vector", "combined") and case.get("scope", "now") == "now"
+    """The phrasings the LLM answers: vector, combined and a question about a cClassTrib (ADR 0010)."""
+    return (case.get("route") in ("vector", "combined") or case.get("type") == "rtc_question") \
+        and case.get("scope", "now") == "now"
 
 
 def dev_cases(golden: dict) -> set[str]:
@@ -689,7 +724,7 @@ def _short(text: str, n: int) -> str:
 
 def run_golden(golden: dict, store: rt.Store, encode, llm: LLM, cases: set[str] | None = None,
                progress: Callable[[str], None] = print, spec: PromptSpec | None = None,
-               decision: str | None = None) -> list[Outcome]:
+               decision: str | None = None, rtc=None) -> list[Outcome]:
     k = golden.get("k", 5)
     index = Index(store.ids())
     todo = [(c, p, q) for c in golden.get("cases") or [] if generated(c) and (not cases or c["id"] in cases)
@@ -697,7 +732,7 @@ def run_golden(golden: dict, store: rt.Store, encode, llm: LLM, cases: set[str] 
     out = []
     for n, (case, phrasing, question) in enumerate(todo, 1):
         a = answer(str(question), store, encode, llm, index=index, k=k, spec=spec, decision=decision,
-                   tags={"case": case["id"], "phrasing": phrasing}, app=USAGE_APP)
+                   tags={"case": case["id"], "phrasing": phrasing}, app=USAGE_APP, rtc=rtc)
         o = outcome(case, phrasing, a)
         out.append(o)
         progress(progress_line(n, len(todo), o, a))
@@ -858,7 +893,8 @@ def summary_line(rep: dict) -> str:
 
 
 # --------------------------------------------------------------------------- what is being generated
-def fingerprint(cur, llm: LLM, golden_path: Path, k: int, spec: PromptSpec | None = None) -> tuple[dict, str]:
+def fingerprint(cur, llm: LLM, golden_path: Path, k: int, spec: PromptSpec | None = None,
+                rtc_sha: str | None = None) -> tuple[dict, str]:
     from pipelines.lc214.lc05_eval import EvalError
     from pipelines.lc214.lc05_eval import fingerprint as store_fingerprint
 
@@ -870,6 +906,8 @@ def fingerprint(cur, llm: LLM, golden_path: Path, k: int, spec: PromptSpec | Non
     fp["llm"] = {"model": llm.model, "digest": llm.digest(), "options": llm_options(), "variant": spec.name,
                  "prompt_version": prompt_version(spec)}
     fp["gen_version"] = GEN_VERSION
+    if rtc_sha:                                  # the rtc cases read the official table (ADR 0010)
+        fp["rtc_sha"] = rtc_sha[:12]
     key = hashlib.md5(json.dumps(fp, sort_keys=True).encode()).hexdigest()[:12]
     return fp, key
 
@@ -888,8 +926,11 @@ def run(cur, encode, llm: LLM, lake=None, golden_path: Path = GOLDEN_PATH, cases
         cases = (cases or set()) | dev_cases(golden)
         if not cases:
             raise GenError("lc214_gen_no_dev_cases", "no case is marked `dev: true` in the golden set")
+    from pipelines.rtc import serving as rtc_serving  # lazy: the RTC is optional for the RAG
+
     k = golden.get("k", 5)
-    fp, key = fingerprint(cur, llm, golden_path, k, spec)
+    rtc = rtc_serving.load(cur)
+    fp, key = fingerprint(cur, llm, golden_path, k, spec, **({"rtc_sha": rtc.rtc_sha} if rtc else {}))
     if golden.get("law_version") != fp["law_version"]:
         raise GenError("lc214_gen_labels_stale", f"golden set labelled against {golden.get('law_version')}, vectors "
                        f"are of {fp['law_version']}: the golden contract (G2) must pass first")
@@ -925,7 +966,7 @@ def run(cur, encode, llm: LLM, lake=None, golden_path: Path = GOLDEN_PATH, cases
               + (f" subset {len(cases)} cases" if cases else ""),
               fingerprint=key, model=llm.model, variant=spec.name)
     t0 = time.monotonic()
-    outcomes = run_golden(golden, rt.PgStore(cur), encode, llm, cases, spec=spec, decision=decision)
+    outcomes = run_golden(golden, rt.PgStore(cur), encode, llm, cases, spec=spec, decision=decision, rtc=rtc)
     rep = report(outcomes, fp, key, sorted(cases) if cases else None, decision)
     line = summary_line(rep)
     log_event(logger, "lc214_gen_measured", line, fingerprint=key, digest=rep["answers_digest"], variant=spec.name,
@@ -1264,10 +1305,13 @@ def main(argv=None) -> int:
                     return run(cur, encode, llm, lake, Path(args.golden_path), set(args.case), args.force, args.dev,
                                args.variant, args.decision, gate=args.gate, write_baseline=args.write_baseline,
                                once=args.once)
+                from pipelines.rtc import serving as rtc_serving
+                rtc = rtc_serving.load(cur)
                 a = answer(args.question, rt.PgStore(cur), encode, llm, spec=prompt_spec(args.variant),
-                           decision=args.decision, app="lc214_cli")
+                           decision=args.decision, app="lc214_cli", rtc=rtc)
                 if args.context:
-                    print(rt.retrieve(args.question, rt.PgStore(cur), encode).context() + "\n")
+                    print(rt.retrieve(args.question, rt.PgStore(cur), encode,
+                                      rtc=rtc.index if rtc else None).context() + "\n")
         finally:
             conn.close()
         print(json.dumps(a.public(), ensure_ascii=False, indent=2))

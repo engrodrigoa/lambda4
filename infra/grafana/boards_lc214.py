@@ -222,6 +222,16 @@ def lc214_quality_board() -> dict:
         WHERE $__timeFilter(started_at) AND top1_distance IS NOT NULL GROUP BY 1 ORDER BY 1"""),
         desc="O dado para um limiar de abstenção: só serve se as recusas corretas ficarem acima das respostas."),
         12, 8)
+    b.add(barchart("Desfecho por rota", sql("""SELECT coalesce(route, '?') || ' · ' || outcome AS desfecho,
+        count(*) AS n FROM ai.lc214_trace WHERE $__timeFilter(started_at) GROUP BY 1 ORDER BY 2 DESC"""),
+        desc="rtc · classification = consulta à tabela cClassTrib sem LLM; rtc · answered = pergunta sobre um código "
+             "respondida com a lei (ADR 0010)."), 12, 7)
+    b.add(table("Percentuais sem fonte", sql("""SELECT started_at AS quando, route AS rota,
+        array_to_string(cclasstrib, ', ') AS cclasstrib, array_to_string(numeros_sem_fonte, ', ') AS percentuais,
+        left(question, 90) AS pergunta, left(rtc_sha, 12) AS tabela, trace_id FROM ai.lc214_trace
+        WHERE numeros_sem_fonte IS NOT NULL AND $__timeFilter(started_at) ORDER BY started_at DESC LIMIT 30"""),
+        desc="Percentual na resposta que nem a lei mostrada nem os fatos da tabela trazem: o erro mais caro para um "
+             "auditor. Deve ficar vazio."), 12, 7)
     b.add(table("Respostas com 👎", sql("""SELECT started_at AS quando, route AS rota, outcome AS desfecho,
         left(question, 100) AS pergunta, feedback_note AS nota, trace_id FROM ai.lc214_trace
         WHERE feedback < 0 AND $__timeFilter(started_at) ORDER BY started_at DESC LIMIT 30"""),
