@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from pipelines.commons.ai.reply_text import strip_citation_tail
 from pipelines.lc214 import lc06_generate as gen
 from pipelines.rtc import rtc04_explain as ex
 
@@ -265,6 +266,36 @@ def test_the_baseline_round_trips(tmp_path):
     assert base["metrics"]["cites_bridge_pct"] == {"value": 50.0, "n": 2} and ex.gate(m, base, 0)[0] == []
 
 
+# --------------------------------------------------------------------------- the copied citations list
+# The two shapes gemma4:26b-a4b-it-qat appended to 37 of the first 50 stored explanations (lab, 2026-12-02)
+TAIL_LIST = "\n\nCitations: \n- artigo: 138, dispositivo: caput\n- artigo: 138, dispositivo: § 2º"
+TAIL_JSON = '\n\ncitations: [\n  {"artigo": "138", "dispositivo": "caput"},\n  {"artigo": "138", "dispositivo": "§ 2º"}\n]'
+SAID = "Os insumos do Anexo IX têm as alíquotas reduzidas em 60%, conforme o art. 138."
+
+
+@pytest.mark.parametrize("tail", [TAIL_LIST, TAIL_JSON, "\n**Citações:**\n1. art. 138, caput", "\n citação: art. 138"],
+                         ids=["list", "json", "bold_pt", "singular_pt"])
+def test_the_citations_list_copied_at_the_end_of_the_text_is_cut(tail):
+    assert strip_citation_tail(SAID + tail) == SAID
+
+
+@pytest.mark.parametrize("text", ["Cita o art. 5º: citações conferidas no texto.",
+                                  "A tabela lista as citações: art. 138 e art. 6º.", SAID])
+def test_a_text_without_the_copied_list_is_kept(text):
+    assert strip_citation_tail(text) == text and strip_citation_tail(None) == ""
+
+
+def test_the_copied_list_is_not_stored_and_the_barriers_read_the_stored_text():
+    e, _ = _explain(reply=body(SAID + TAIL_JSON, [{"artigo": "138", "dispositivo": "caput"}]))
+    assert (e.outcome, e.explicacao, e.fontes, e.numeros_sem_fonte) == ("explained", SAID, ["art. 138"], [])
+
+
+def test_a_refused_reply_keeps_the_models_text_without_the_copied_list():
+    reply = body("Reduz em 60% conforme o art. 999." + TAIL_LIST, [{"artigo": "999", "dispositivo": ""}])
+    e, _ = _explain(reply=reply)
+    assert e.outcome == "refused" and e.resposta_modelo == "Reduz em 60% conforme o art. 999."
+
+
 # --------------------------------------------------------------------------- the run (fake database)
 class FakeDB:
     """Just enough of psycopg2 for run(): answers by the table each query reads, keeps the explanation rows."""
@@ -328,6 +359,11 @@ class FakeCursor:
             for k in gone:
                 del db.rows[k]
             self.rowcount = len(gone)
+        elif q.startswith(f"SELECT cltr_id, explicacao, resposta_modelo FROM {ex.TABLE}"):
+            self.result = [(k, r.get("explicacao"), r.get("resposta_modelo")) for k, r in db.rows.items()
+                           if r.get("outcome") is not None]
+        elif q.startswith(f"UPDATE {ex.TABLE} SET explicacao"):
+            db.rows[params[2]].update(explicacao=params[0], resposta_modelo=params[1])
         elif q.startswith(f"UPDATE {ex.TABLE}"):
             todo, rtc, law, bv, keep = params
             for k, r in db.rows.items():
@@ -424,3 +460,31 @@ def test_the_gate_fails_the_run_below_the_baseline(golden_file, tmp_path):
 def test_the_dag_task_and_the_docs_name_the_same_entry_points():
     dag = (Path(__file__).resolve().parents[1] / "airflow" / "dags" / "dag_rtc.py").read_text()      # lambda4
     assert "pipelines.rtc.rtc04_explain" in dag and "--gate" in dag
+
+
+def test_texts_stored_before_the_cut_are_cleaned_by_the_next_run_without_regenerating(golden_file, tmp_path):
+    db = FakeDB(_classes())
+    kw = {"golden_path": golden_file, "baseline_path": tmp_path / "none.yml"}
+    assert ex.run(db, FakeLLM(), **kw) == ex.EXIT_OK
+    before = {k: dict(r) for k, r in db.rows.items()}
+    db.rows[1]["explicacao"] += TAIL_LIST                                   # as rtc04 stored it before the cut
+    db.rows[2].update(outcome="refused", explicacao=ex.REFUSAL, resposta_modelo="Falta o inciso." + TAIL_JSON)
+    held = "A redução vem do art. 138." + "\n\nCitations:\n- art. 6º, inciso II (15%)"
+    db.rows[9].update(outcome="explained", explicacao=held)                # the cut part holds what checks count
+    llm = FakeLLM()
+    assert ex.run(db, llm, **kw) == ex.EXIT_SKIPPED and not llm.calls       # same fingerprints: no LLM call
+    assert db.rows[1]["explicacao"] == before[1]["explicacao"]
+    assert db.rows[1]["row_fingerprint"] == before[1]["row_fingerprint"]
+    assert db.rows[2]["resposta_modelo"] == "Falta o inciso."
+    assert db.rows[9]["explicacao"] == held                                 # left as stored: serving cuts it
+    with db.cursor() as cur:
+        assert ex.clean_stored(cur) == (0, 1)                                # idempotent
+
+
+def test_the_one_off_clean_needs_no_llm(golden_file, tmp_path):
+    db = FakeDB(_classes())
+    ex.run(db, FakeLLM(), golden_path=golden_file, baseline_path=tmp_path / "none.yml")
+    db.rows[1]["explicacao"] += TAIL_JSON
+    out = []
+    assert ex.cli_clean_stored(db, out=out.append) == ex.EXIT_OK and out == ["1 stored texts cleaned, 0 left as stored"]
+    assert ex.cli_clean_stored(db, out=out.append) == ex.EXIT_SKIPPED
