@@ -183,3 +183,57 @@ def test_silver_two_applications_over_two_months(spark, lake, tmp_path, monkeypa
         ("99999999000181", "NOVA", 202608, None, "NEW", None),
     ])
     assert ctrl.last_applied("rfb", "silver.estabelecimentos") == aug.yyyymm
+    assert task.checks[("silver.key_churn", "estabelecimentos")] == (False, 0.5)    # 1 of 2 keys absent: WARN
+
+
+def socio(**kw):
+    base = {"cnpj_basico": "11222333", "identificador_socio": "1", "nome_socio": "HOLDING X LTDA",
+            "cnpj_cpf_socio": "44555666000199", "qualificacao_socio": "22", "data_entrada_sociedade": "20150301",
+            "faixa_etaria": "0"}
+    return {**base, **kw}
+
+
+def test_socio_pj_document_is_the_cnpj_basico(spark, lake):
+    """The source cut a PJ partner's document from 14 to 8 digits in 2026-08: both shapes must give the same key, so
+    the second month has no false EXCLUSAO + INCLUSAO. Masked CPFs and blank documents are kept as they are."""
+    jul = transform("socios", bronze(spark, "socios", [
+        socio(),                                                                          # PJ, 14 digits (until 07)
+        socio(identificador_socio="2", nome_socio="FULANO", cnpj_cpf_socio="***123456**", faixa_etaria="5"),
+        socio(identificador_socio="3", nome_socio="FOREIGN CO", cnpj_cpf_socio="")]))
+    aug = transform("socios", bronze(spark, "socios", [
+        socio(cnpj_cpf_socio="44555666"),                                                 # PJ, 8 digits (from 08)
+        socio(identificador_socio="2", nome_socio="FULANO", cnpj_cpf_socio="***123456**", faixa_etaria="6"),
+        socio(identificador_socio="3", nome_socio="FOREIGN CO", cnpj_cpf_socio="")]))
+    assert sorted(r["cnpj_cpf_socio"] for r in jul.collect()) == ["", "***123456**", "44555666"]
+
+    spec = MODELS["socios"].spec()
+    scd2.ensure_table(spark, spec, jul.schema)
+    scd2.apply_month(spark, spec, jul, RefMonth(2026, 7), "r1")
+    m = scd2.apply_month(spark, spec, aug, RefMonth(2026, 8), "r2")
+    assert (m["new_keys"], m["absent_keys"], m["changed_keys"], m["unchanged_keys"]) == (0, 0, 1, 2)   # aging only
+
+
+def test_silver_reset_drops_history_files_and_watermarks(spark, lake):
+    from pipelines.commons.ctrl import DeltaCtrl
+    from pipelines.rfb import silver_reset
+
+    spark.sql("DROP DATABASE IF EXISTS ctrl CASCADE")
+    ctrl = DeltaCtrl(spark, bucket="ctrl").ensure()
+    for layer, month in (("silver.socios", 202607), ("silver.socios", 202608), ("silver.empresas", 202608)):
+        ctrl.set_watermark({"pipeline": "rfb", "layer": layer, "ref_month": month, "status": "DONE", "rows": 1,
+                            "run_id": "r"})
+    spec = MODELS["socios"].spec()
+    df = transform("socios", bronze(spark, "socios", [socio()]))
+    scd2.ensure_table(spark, spec, df.schema)
+    scd2.apply_month(spark, spec, df, RefMonth(2026, 7), "r1")
+    folder = lake / "silver" / "rfb" / "socio_hist"
+    assert (folder / "_delta_log").is_dir()
+
+    out = silver_reset.reset_entity(spark, ctrl, "socios")
+    assert out["versions"] == 1 and out["files_deleted"] is True and out["watermarks_deleted"] == [202607, 202608]
+    assert not spark.catalog.tableExists(spec.table) and not folder.exists()
+    assert ctrl.last_applied("rfb", "silver.socios") is None
+    assert ctrl.last_applied("rfb", "silver.empresas") == 202608                      # other entities untouched
+
+    again = silver_reset.reset_entity(spark, ctrl, "socios")                          # idempotent
+    assert again["versions"] is None and again["files_deleted"] is False and again["watermarks_deleted"] == []

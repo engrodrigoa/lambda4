@@ -48,9 +48,11 @@ Regra de acesso: sempre usar o IP/nome Tailscale, nunca o IP da LAN.
 - SCD2 start month: **2026-07** (owner, 2026-11-30; `RFB_START_MONTH`, rule in `pipelines/rfb/month_order.py`), then 08 → 11
   in order. Stop after 2026-08 to review the first second-month MERGE (time, spill, disk, changes per column; ADR 0003
   amendment). The source publishes 2023-05 → 2026-11 (probed 2026-11-30); starting earlier means rebuilding silver.
+  2026-08 reviewed 2026-12-02 (2 h 34 min, scratch peak ~51 GiB): `socio_hist` must be rebuilt with
+  `pipelines/rfb/silver_reset.py` + 07/08 reload before 2026-09 (PJ document key fix).
 - Bronze retention: **3 months**. Silver SCD2 keeps full history (stores only changes).
 - Table format: **Delta Lake 4.1.0** (decided 2026-10-18, ADR 0001; goal: Databricks Data Engineer Associate). Named tables in an embedded Hive metastore on Postgres (`hive_metastore`). Iceberg stays available as catalog `lambda`.
-- Keys: **natural keys** (estabelecimento `cnpj_basico+ordem+dv`; empresa/simples `cnpj_basico`; socios composite, validated on pilot data). No md5. SCD2 change detection uses Spark `xxhash64` over tracked columns, compared only between versions of the same key.
+- Keys: **natural keys** (estabelecimento `cnpj_basico+ordem+dv`; empresa/simples `cnpj_basico`; socios composite, validated on pilot data; a PJ partner's document is its 8-digit cnpj_basico since the source cut it from 14 digits in 2026-08, ADR 0003 amendment 2026-12-02). No md5. SCD2 change detection uses Spark `xxhash64` over tracked columns, compared only between versions of the same key.
 - Serving: DuckDB over gold for DBeaver.
 
 ## Project 2 — ANP fuel prices, full history (decisions 2026-10-22, ADR 0006)

@@ -8,6 +8,7 @@ Tables (database rfb_silver, s3a://silver/rfb/):
     empresa_hist          key cnpj_basico
     simples_hist          key cnpj_basico
     socio_hist            key cnpj_basico + identificador_socio + cnpj_cpf_socio + nome_socio
+                          (a PJ partner's document is its 8-digit cnpj_basico: silver_model.socio_document)
     cnae, motivo_situacao, municipio, natureza_juridica, pais, qualificacao_socio   (SCD1: current list)
 
 Two Spark applications per SCD2 entity (ADR 0005, amendment): `-dedup` writes the deduplicated rows to a local Delta
@@ -56,6 +57,8 @@ from pipelines.rfb.silver_model import (
 
 PIPELINE = "rfb"
 CHANGE_RATE_MAX = 0.20          # silver.change_rate: >20 % of keys changing in one month is an anomaly signal
+KEY_CHURN_MAX = 0.02            # silver.key_churn: >2 % of last month's keys absent = suspect a key format change
+#                                 (socios 2026-08: 2.9 % before the PJ document fix, ~0.3 % after; others ~0 %)
 INVALID_DATE_RATE_MAX = 0.001
 DV_INVALID_RATE_MAX = 0.001
 SPARK_CONF = {
@@ -71,6 +74,13 @@ SPARK_CONF = {
 
 def _now() -> datetime:
     return datetime.now(UTC)
+
+
+def key_churn(m: dict[str, int]) -> float:
+    """Share of last month's current keys that are absent this month. The change rate does not see a key that changes
+    format (an absent key plus a new one, not a changed key): this does."""
+    previous = m["unchanged_keys"] + m["changed_keys"] + m["absent_keys"]
+    return m["absent_keys"] / max(previous, 1)
 
 
 def _watermark(ctrl, layer: str, ref: RefMonth, status: str, task: TaskRun, rows: int | None = None) -> None:
@@ -193,6 +203,9 @@ def merge_entity(task: TaskRun, spark, ctrl: DeltaCtrl, quarantine: Quarantine, 
         rate = m["changed_keys"] / max(source_rows, 1)
         task.check("silver.change_rate", rate <= CHANGE_RATE_MAX, observed=round(rate, 5),
                    threshold=CHANGE_RATE_MAX, entity=entity, message=f"{entity}: share of keys that changed")
+        churn = key_churn(m)
+        task.check("silver.key_churn", churn <= KEY_CHURN_MAX, observed=round(churn, 5), threshold=KEY_CHURN_MAX,
+                   entity=entity, message=f"{entity}: share of last month's keys absent this month")
 
     _watermark(ctrl, layer, ref, "DONE", task, rows=current)
     stats = record_table_stats(task, spark, spec.table, "silver", ref_month=ref.yyyymm)

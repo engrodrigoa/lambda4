@@ -95,7 +95,7 @@ Every row of every audit table carries `run_id` (= Airflow `run_id`), every Delt
 | `estabelecimento_hist` | `cnpj` (14, alphanumeric-safe) | registration, status, activity, address | phones, e-mail, `cnpj_dv_valido` |
 | `empresa_hist` | `cnpj_basico` | name, legal nature, qualification, capital, size, federative entity | — |
 | `simples_hist` | `cnpj_basico` | Simples/MEI options and dates | — |
-| `socio_hist` | `cnpj_basico + identificador_socio + cnpj_cpf_socio + nome_socio` | qualification, entry date, country, representative, age band | — |
+| `socio_hist` | `cnpj_basico + identificador_socio + cnpj_cpf_socio + nome_socio` (PJ partner: its 8-digit `cnpj_basico`, ADR 0003) | qualification, entry date, country, representative, age band | — |
 | `cnae`, `motivo_situacao`, `municipio`, `natureza_juridica`, `pais`, `qualificacao_socio` | `codigo` | — (SCD1 snapshot) | — |
 
 SCD2 columns: `_key, row_hash (xxhash64), t1_hash, valid_from, valid_to (YYYYMM, NULL = open), is_current,
@@ -200,6 +200,10 @@ flowchart LR
   back and re-applies it (only the LAST applied month), gold rebuilds.
 * **Next month:** trigger with the next `ref_month`. A gap is refused by `preflight` (BLOCK
   `preflight.month_order`) and again by silver (`silver.month_order`).
+* **Rebuild one history** (a key rule changed, not a failed month): stop the DAG, then
+  `python -m pipelines.rfb.silver_reset --entity <e> --confirm <e>_hist-table` (drops the table, its files and
+  its `silver.<e>` watermarks), reload `rfb04_silver --entity <e>` month by month from `RFB_START_MONTH`, then
+  rebuild the gold months that read it (`rfb05_gold --target fato_mudanca_cadastral`). Bronze keeps 3 months.
 * **Backfill older history:** silver only accepts months in order from its first month. To start from an older
   month, drop `rfb_silver.*_hist` and the `silver.*` watermarks, set `RFB_START_MONTH` (`~/.config/lambda/lambda.env`) to
   that month and load months oldest → newest.
