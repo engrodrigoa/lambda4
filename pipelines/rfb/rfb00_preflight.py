@@ -31,7 +31,9 @@ from pipelines.rfb.month_order import decide_order, start_month
 from pipelines.rfb.silver_model import MODELS
 
 PIPELINE = "rfb"
-FREE_FLOORS_GIB = {"scratch": 40, "datalake": 30, "landing": 15}
+# scratch: estabelecimentos.silver needs ~80 GiB from the second month on (estimate, ADR 0011) + the 25 GiB reserve
+# of the Spark scratch guard; below this the run is warned, the guard cancels jobs before the disk fills
+FREE_FLOORS_GIB = {"scratch": 110, "datalake": 30, "landing": 15}
 
 
 # ----------------------------------------------------------------------------------------------- probes

@@ -59,6 +59,8 @@ SEVERITY: dict[str, Severity] = {
     "gold.rows_nonzero": Severity.BLOCK,
     # maintenance
     "maintenance.vacuum_retention": Severity.WARN,      # never vacuum below the time-travel retention
+    # Spark scratch (every Spark task; pipelines/commons/disk_guard.py)
+    "spark.scratch_reserve": Severity.BLOCK,            # jobs cancelled: scratch SSD (Postgres, Airflow) filling
     # discovery of scraped sources (ANP portal)
     "discover.catalog_nonempty": Severity.BLOCK,        # the page parsed into at least one known file
     "discover.unclassified_links": Severity.WARN,       # data links the contract does not recognise (scrape drift)

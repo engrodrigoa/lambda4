@@ -1,7 +1,7 @@
 """Delta table observability: what the last commit did and what the table looks like after it.
 
 `record_table_stats(task, spark, table, layer)` reads
-  * DESCRIBE HISTORY ... LIMIT 1  -> operation, version, operationMetrics (rows written/inserted/updated/deleted, files)
+  * DESCRIBE HISTORY (last data commit) -> operation, version, operationMetrics (rows, files)
   * DESCRIBE DETAIL               -> numFiles, sizeInBytes of the whole table
   * count(*)                      -> answered from the Delta log statistics (no data scan)
 and writes one row to audit.delta_table_stats plus a `table_stats` log event. Best effort: a failure here is logged as
@@ -32,8 +32,17 @@ def _first(metrics: dict[str, int], keys: tuple[str, ...]) -> int | None:
     return None
 
 
+# Commits that change only metadata (a table comment, the SCD2 month markers): they carry no row metrics, so the
+# stats describe the last commit that wrote data (2026-07: the gold aggregate logged 0 rows after its comment commit).
+METADATA_OPERATIONS = frozenset({"SET TBLPROPERTIES", "UNSET TBLPROPERTIES", "CHANGE COLUMN", "ADD CONSTRAINT",
+                                 "DROP CONSTRAINT"})
+
+
 def last_commit(spark, table: str) -> dict[str, Any]:
-    row = spark.sql(f"DESCRIBE HISTORY {table} LIMIT 1").select("version", "operation", "operationMetrics").first()
+    """The last commit that is not metadata-only (the latest one when every recent commit is metadata)."""
+    rows = spark.sql(f"DESCRIBE HISTORY {table} LIMIT 20").select("version", "operation", "operationMetrics") \
+        .collect()
+    row = next((r for r in rows if r["operation"] not in METADATA_OPERATIONS), rows[0])
     metrics = {k: int(v) for k, v in (row["operationMetrics"] or {}).items() if str(v).lstrip("-").isdigit()}
     return {"version": int(row["version"]), "operation": row["operation"], "metrics": metrics}
 

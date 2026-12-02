@@ -194,3 +194,64 @@ def test_apply_refuses_a_month_already_applied(spark, lake):
         with pytest.raises(RuntimeError, match="already applied"):
             scd2.apply_month(spark, spec, m2, ref, "run")
     assert _state(spark) == expected
+
+
+# --------------------------------------------------------------------------- staged inputs (scratch disk)
+@pytest.mark.parametrize("dies", [False, True])
+def test_staged_inputs_are_removed_and_the_session_conf_restored(spark, lake, tmp_path, dies):
+    spec = _spec(lake)
+    m1, m2 = _months(spark)
+    stage = tmp_path / "stage"
+    stage.mkdir()
+    scd2.ensure_table(spark, spec, m1.schema)
+    _attempt(spark, spec, m1, M1)
+    scd2.prepare_month(spark, spec, M2)
+    session = KillAfter(spark, "MERGE") if dies else spark
+    try:
+        r = scd2.apply_month(session, spec, m2, M2, "run", stage_dir=stage)
+        assert (r["changed_keys"], r["new_keys"], r["absent_keys"], r["type1_updates"]) == (1, 1, 1, 1)
+    except Killed:
+        assert dies
+    assert list(stage.iterdir()) == []                                  # the caller's folder stays, empty
+    assert spark.conf.get(scd2.MATERIALIZE_SOURCE_CONF, None) is None     # 'none' only around our MERGE
+    assert spark.catalog.tableExists("_scd2_staged") is False
+
+
+# --------------------------------------------------------------------------- deletion vectors (ADR 0011)
+def _merge_metrics(spark):
+    history = spark.sql("DESCRIBE HISTORY t.people_hist").where("operation = 'MERGE'")
+    return history.orderBy("version", ascending=False).first()["operationMetrics"]
+
+
+def _months_with_untouched_rows(spark):
+    """The two months plus 20 keys that never change, in one file: a file whose rows are ALL touched is simply
+    removed (nothing to mark), so deletion vectors only show up when a file keeps untouched rows, as in real data."""
+    m1, m2 = _months(spark)
+    same = spark.createDataFrame([(f"k{i:02d}", "X", "SP", "0") for i in range(20)], SCHEMA)
+    return m1.unionByName(same).coalesce(1), m2.unionByName(same).coalesce(1)
+
+
+def test_monthly_merge_writes_only_touched_rows_with_deletion_vectors(spark, lake):
+    spec = _spec(lake)
+    m1, m2 = _months_with_untouched_rows(spark)
+    scd2.ensure_table(spark, spec, m1.schema)
+    assert "deletionVectors" in spark.sql("DESCRIBE DETAIL t.people_hist").first()["tableFeatures"]
+    _attempt(spark, spec, m1, M1)
+    _attempt(spark, spec, m2, M2)
+    m = _merge_metrics(spark)
+    assert int(m["numTargetDeletionVectorsAdded"]) > 0 and int(m["numTargetRowsCopied"]) == 0
+
+
+def test_a_table_created_before_adr_0011_is_upgraded_with_its_history(spark, lake):
+    spec = _spec(lake)
+    m1, m2 = _months_with_untouched_rows(spark)
+    scd2.ensure_table(spark, spec, m1.schema)
+    spark.sql(f"ALTER TABLE {spec.table} SET TBLPROPERTIES ('{scd2.DELETION_VECTORS_PROP}' = 'false')")
+    _attempt(spark, spec, m1, M1)                   # the baseline, written without deletion vectors (like 2026-07)
+    before = _state(spark)
+    scd2.ensure_table(spark, spec, m1.schema)       # what the next month's task does first
+    props = {r["key"]: r["value"] for r in spark.sql(f"SHOW TBLPROPERTIES {spec.table}").collect()}
+    assert props[scd2.DELETION_VECTORS_PROP] == "true" and props[scd2.LAST_MONTH_PROP] == str(M1.yyyymm)
+    assert _state(spark) == before
+    _attempt(spark, spec, m2, M2)
+    assert int(_merge_metrics(spark)["numTargetDeletionVectorsAdded"]) > 0

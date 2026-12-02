@@ -31,3 +31,11 @@ def test_optimize_sizes_match_the_writers_target():
     assert int(SPARK_CONF["spark.databricks.delta.optimize.minFileSize"]) == SMALL_FILE_MB * MIB
     assert SMALL_FILE_MB < DELTA_TARGET_FILE_MB
     assert DELTA_OPTIMIZED_WRITES["spark.databricks.delta.optimizeWrite.enabled"] == "true"
+
+
+def test_tables_with_deletion_vectors_are_always_optimized():
+    # SCD2 history after a monthly MERGE: big files, some rows marked deleted -> Delta purges those above 5 %
+    run, why = optimize_decision(28, 5300 * MIB, deletion_vectors=True)
+    assert run is True and "deletion vectors" in why
+    assert optimize_decision(0, 0, deletion_vectors=True)[0] is False          # empty table
+    assert optimize_decision(28, 5300 * MIB, "never", deletion_vectors=True)[0] is False
