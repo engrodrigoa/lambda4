@@ -33,6 +33,7 @@ flowchart TB
 |---|---|---|---|
 | landing | `/mnt/hdd1tb/lambda-dump/landing/rfb/ref=YYYYMM/` (HDD 1 TB) | ZIP as published | forever (cold) |
 | extract | `/srv/scratch/rfb-extract/ref=YYYYMM/<entity>/` (SSD) | UTF-8 CSV chunks + `_manifest.json` | deleted after bronze |
+| silver stage | `/srv/scratch/rfb-stage/<entity>-YYYYMM/` (SSD) | local Delta: deduplicated rows, SCD2 inputs | deleted when the silver task ends |
 | bronze | `s3a://bronze/rfb/<entity>` (SeaweedFS on the USB HDD) | Delta, zstd, partition `_ref_month` | 3 months (never before silver applied them) |
 | silver | `s3a://silver/rfb/<table>` | Delta, SCD2 history, CDF on | full history |
 | gold | `s3a://gold/rfb/<table>` | Delta | rebuilt / per month |
@@ -103,6 +104,14 @@ change_type (NEW|CHANGED), closed_reason (CHANGED|ABSENT), _run_id, _updated_at`
 and the next attempt undoes that month). Engine: `pipelines/commons/scd2.py` (one MERGE per month).
 Dedup (`silver_model.dedup`): one window per natural key ordered by `dedup_order` then every other column; a row
 equal to the previous one is an exact duplicate, the first row wins, other distinct rows are conflicts (quarantine).
+Execution (ADR 0005 amendment, ADR 0011): each SCD2 entity runs as TWO Spark applications in the same task. `-dedup` writes
+the deduplicated rows to the local stage; `-merge` runs the checks, the quarantine and the MERGE from there. Spark
+deletes an application's scratch when it stops, so the dedup shuffle is gone before the MERGE starts. `apply_month`
+stages its own inputs (source, changed keys, changed rows) as local Delta tables and turns off Delta's copy of the
+MERGE source. The history tables use deletion vectors (ADR 0011): the monthly MERGE writes only new and
+changed rows; maintenance purges files with > 5 % of rows marked deleted. Every Spark task is watched by the scratch guard (`pipelines/commons/disk_guard.py`, BLOCK
+`spark.scratch_reserve`): below `LAMBDA_SCRATCH_RESERVE_GIB` (default 25) free on `spark.local.dir`, it cancels the
+jobs. The PASS rows record the lowest free space seen by each task.
 
 File sizing (ADR 0005): silver and gold write with Delta optimized writes (`DELTA_OPTIMIZED_WRITES`, ~256 MiB files,
 `DELTA_TARGET_FILE_MB` in `pipelines/commons/spark.py`); bronze keeps one ~100 MB file per CSV split. Maintenance only
@@ -175,6 +184,10 @@ flowchart LR
   last. Check the datalake's free space between months: VACUUM keeps replaced files for 7 days (estimate: 15 to 20 GB
   per month). **Stop after the second month** and review run time, spill, disk, changes per column and
   `fato_mudanca_cadastral` (ADR 0003, amendment). Avoid `anp_bronze` (daily 08:00) and `lc214_rag` (Mon 06:40).
+* **Spark jobs cancelled, `spark.scratch_reserve` FAIL:** the scratch SSD (`/`, also Postgres and Airflow) fell
+  below the reserve. The application's scratch is deleted when it stops; look at what else is using `/`
+  (`du -xsh /srv/scratch/*`), then clear the task. The `observed` value of the PASS rows in `audit.dq_event` shows
+  how low each Spark task took the disk.
 * **A task died (timeout, OOM, kill):** clear it or re-run the same month. Silver finds `lambda.scd2.pending_month` and
   undoes the month before applying it again (`scd2_rollback` event). Another month is refused until then.
 * **See a trace:** *Pipeline health* → "Trace of the run (Tempo)" for the selected run, or Explore → Tempo →

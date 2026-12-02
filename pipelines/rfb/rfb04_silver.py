@@ -10,6 +10,11 @@ Tables (database rfb_silver, s3a://silver/rfb/):
     socio_hist            key cnpj_basico + identificador_socio + cnpj_cpf_socio + nome_socio
     cnae, motivo_situacao, municipio, natureza_juridica, pais, qualificacao_socio   (SCD1: current list)
 
+Two Spark applications per SCD2 entity (ADR 0005, amendment): `-dedup` writes the deduplicated rows to a local Delta
+stage (/srv/scratch/rfb-stage/<entity>-YYYYMM); `-merge` checks them, quarantines conflicts and applies the MERGE.
+A Spark application's scratch (shuffle, spill) is deleted when it stops: in one application, the dedup shuffle and two
+caches stayed on the SSD during the MERGE (82 GiB for estabelecimentos in 2026-07, the baseline month).
+
 Month ordering (BLOCK silver.month_order), from ctrl.layer_watermark `silver.<entity>`:
     first load (no watermark)        -> apply M only if M == RFB_START_MONTH (every key is NEW: the baseline)
     M == last applied + 1            -> apply M
@@ -21,9 +26,11 @@ Month ordering (BLOCK silver.month_order), from ctrl.layer_watermark `silver.<en
 from __future__ import annotations
 
 import argparse
+import shutil
 import sys
 import time
 from datetime import UTC, datetime
+from pathlib import Path
 
 from pipelines.commons import scd2
 from pipelines.commons.ctrl import DeltaCtrl
@@ -72,16 +79,20 @@ def _watermark(ctrl, layer: str, ref: RefMonth, status: str, task: TaskRun, rows
                         "applied_at": _now() if status == "DONE" else None, "updated_at": _now()})
 
 
-def load_entity(task: TaskRun, spark, ctrl: DeltaCtrl, quarantine: Quarantine, ref: RefMonth, entity: str,
-                allow_gap: bool) -> dict:
+def stage_dir(entity: str, ref: RefMonth) -> Path:
+    """Local folder for one entity-month's staged data (SSD scratch); removed when the task ends."""
+    return get_settings().scratch_dir / "rfb-stage" / f"{entity}-{ref.yyyymm}"
+
+
+def stage_entity(task: TaskRun, spark, ctrl: DeltaCtrl, ref: RefMonth, entity: str, allow_gap: bool,
+                 stage: Path) -> dict:
+    """Spark application 1: preconditions, then bronze -> typed -> dedup, written to a local Delta table.
+
+    The dedup window shuffle (24 GiB for estabelecimentos) dies with this application, before the MERGE starts."""
     from pyspark.sql import functions as F
 
-    log = task.log
     model = MODELS[entity]
-    spec = model.spec()
     layer = f"silver.{entity}"
-    t0 = time.monotonic()
-
     # ---------------------------------------------------------------- preconditions (BLOCK)
     bronze_wm = ctrl.get_watermark(PIPELINE, f"bronze.{entity}", ref.yyyymm) or {}
     task.check("silver.bronze_month_present", bronze_wm.get("status") == "DONE", entity=entity,
@@ -91,7 +102,7 @@ def load_entity(task: TaskRun, spark, ctrl: DeltaCtrl, quarantine: Quarantine, r
     task.check("silver.month_order", not decision.startswith("block"), entity=entity,
                message=f"{entity}: {decision}")
 
-    # ---------------------------------------------------------------- bronze -> typed -> dedup
+    # ---------------------------------------------------------------- bronze -> typed -> dedup -> stage
     bronze = bronze_partition(spark, entity, ref)
     typed = transform(entity, bronze)
     if model.date_cols:
@@ -101,9 +112,31 @@ def load_entity(task: TaskRun, spark, ctrl: DeltaCtrl, quarantine: Quarantine, r
                    observed=total_bad, threshold=round(INVALID_DATE_RATE_MAX * bronze_rows), entity=entity,
                    per_column={k: int(v or 0) for k, v in bad.items()},
                    message=f"{entity}: unparseable non-zero dates (set to NULL)")
+    t = time.monotonic()
+    _, _, ranked = dedup(typed, model)
+    # local Delta, no optimized-write shuffle: read by application 2, then deleted
+    ranked.write.format("delta").mode("overwrite").option("overwriteSchema", "true") \
+        .option("optimizeWrite", "false").save((stage / "ranked").as_uri())
+    log_event(task.log, "silver_staged", f"{entity}: deduplicated rows staged in {time.monotonic() - t:.0f}s",
+              entity=entity, seconds=round(time.monotonic() - t, 1), stage=str(stage))
+    return {"bronze_rows": bronze_rows, "decision": decision}
 
-    winners, losers, ranked = dedup(typed, model)
-    ranked = ranked.persist()
+
+def merge_entity(task: TaskRun, spark, ctrl: DeltaCtrl, quarantine: Quarantine, ref: RefMonth, entity: str,
+                 stage: Path, staged: dict) -> dict:
+    """Spark application 2: checks over the staged rows, quarantine, then the month as SCD2 (Delta MERGE)."""
+    from pyspark.sql import functions as F
+
+    log = task.log
+    model = MODELS[entity]
+    spec = model.spec()
+    layer = f"silver.{entity}"
+    bronze_rows, decision = staged["bronze_rows"], staged["decision"]
+
+    ranked = spark.read.format("delta").load((stage / "ranked").as_uri())
+    typed_cols = [c for c in ranked.columns if c != "_rn"]
+    winners = ranked.where("_rn = 1").drop("_rn")
+    losers = ranked.where("_rn > 1").drop("_rn")
     counts = ranked.agg(F.count("*").alias("distinct_rows"),
                         F.sum(F.when(F.col("_rn") > 1, 1).otherwise(0)).alias("conflicts")).first()
     distinct_rows, conflicts = int(counts["distinct_rows"]), int(counts["conflicts"] or 0)
@@ -117,7 +150,7 @@ def load_entity(task: TaskRun, spark, ctrl: DeltaCtrl, quarantine: Quarantine, r
     if conflicts:
         q = losers.select(F.lit(f"{entity}").alias("source_file"), F.lit("silver").alias("stage"),
                           F.lit("conflicting_duplicate").alias("reason"), F.lit(None).cast("bigint").alias("line_no"),
-                          F.to_json(F.struct(*typed.columns)).alias("raw_record"))
+                          F.to_json(F.struct(*typed_cols)).alias("raw_record"))
     quarantined = quarantine.replace(pipeline=PIPELINE, ref_month=ref.yyyymm, entity=f"silver.{entity}", df=q,
                                      rows=None, run_id=task.ctx.run_id, task_id=task.task_id)
     source = winners
@@ -144,12 +177,10 @@ def load_entity(task: TaskRun, spark, ctrl: DeltaCtrl, quarantine: Quarantine, r
                       f"versions, re-opened {rb['reopened_versions']:,}", entity=entity,
                       pending_month=state["pending_month"], **rb)
         t_merge = time.monotonic()
-        m = scd2.apply_month(spark, spec, source, ref, task.ctx.run_id)
+        m = scd2.apply_month(spark, spec, source, ref, task.ctx.run_id, stage_dir=stage)
     except Exception:
         _watermark(ctrl, layer, ref, "FAILED", task)
         raise
-    finally:
-        ranked.unpersist()
     merge_s = time.monotonic() - t_merge
     log_event(log, "scd2_merged", f"{entity}: {m['new_keys']:,} new, {m['changed_keys']:,} changed, "
               f"{m['absent_keys']:,} absent, {m['type1_updates']:,} type-1, {m['unchanged_keys']:,} unchanged "
@@ -166,12 +197,10 @@ def load_entity(task: TaskRun, spark, ctrl: DeltaCtrl, quarantine: Quarantine, r
     _watermark(ctrl, layer, ref, "DONE", task, rows=current)
     stats = record_table_stats(task, spark, spec.table, "silver", ref_month=ref.yyyymm)
     task.add(rows_in=bronze_rows, rows_out=m["rows_inserted"] + m["rows_updated"], rows_rejected=quarantined)
-    elapsed = time.monotonic() - t0
     log_event(log, "silver_done", f"{entity}: {current:,} current keys, {stats.get('rows_total', 0) or 0:,} versions "
-              f"in history, {elapsed:.0f}s", entity=entity, seconds=round(elapsed, 1), current_rows=current,
-              history_rows=stats.get("rows_total"), exact_duplicates=exact_dups, conflicts=conflicts)
-    return {**m, "current_rows": current, "exact_duplicates": exact_dups, "conflicts": conflicts,
-            "seconds": round(elapsed, 1)}
+              f"in history", entity=entity, current_rows=current, history_rows=stats.get("rows_total"),
+              exact_duplicates=exact_dups, conflicts=conflicts)
+    return {**m, "current_rows": current, "exact_duplicates": exact_dups, "conflicts": conflicts}
 
 
 def load_domains(task: TaskRun, spark, ctrl: DeltaCtrl, ref: RefMonth) -> dict:
@@ -217,16 +246,35 @@ def main(argv: list[str] | None = None) -> int:
 
     def body(task: TaskRun) -> None:
         s = get_settings()
-        with spark_session(f"rfb04_silver-{args.entity}", master=args.master, conf=SPARK_CONF) as spark:
+
+        def session(suffix: str):
+            return spark_session(f"rfb04_silver-{args.entity}{suffix}", master=args.master, conf=SPARK_CONF)
+
+        def setup(spark) -> DeltaCtrl:
             spark.sql(f"CREATE DATABASE IF NOT EXISTS {SILVER_DB} COMMENT 'RFB typed, deduplicated, SCD2 history' "
                       f"LOCATION '{s.lake_uri(s.bucket_silver, 'rfb')}/'")
-            ctrl = DeltaCtrl(spark, bucket=s.bucket_ctrl).ensure()
-            if args.entity == "domains":
-                task.metric(domains=load_domains(task, spark, ctrl, ref))
-                return
-            quarantine = Quarantine(spark, bucket=s.bucket_audit).ensure()
-            task.metric(entities={e: load_entity(task, spark, ctrl, quarantine, ref, e, args.allow_gap)
-                                  for e in entities})
+            return DeltaCtrl(spark, bucket=s.bucket_ctrl).ensure()
+
+        if args.entity == "domains":
+            with session("") as spark:
+                task.metric(domains=load_domains(task, spark, setup(spark), ref))
+            return
+        results = {}
+        for entity in entities:
+            # two Spark applications per entity: each one's scratch (shuffle, spill) is deleted when it stops
+            t0, stage = time.monotonic(), stage_dir(entity, ref)
+            shutil.rmtree(stage, ignore_errors=True)
+            try:
+                with session("-dedup") as spark:
+                    staged = stage_entity(task, spark, setup(spark), ref, entity, args.allow_gap, stage)
+                with session("-merge") as spark:
+                    quarantine = Quarantine(spark, bucket=s.bucket_audit).ensure()
+                    results[entity] = merge_entity(task, spark, setup(spark), quarantine, ref, entity, stage,
+                                                   staged)
+            finally:
+                shutil.rmtree(stage, ignore_errors=True)
+            results[entity]["seconds"] = round(time.monotonic() - t0, 1)
+        task.metric(entities=results)
 
     return run_task(body, pipeline=PIPELINE, task_id=f"rfb04_silver.{args.entity}", layer="silver", ref_month=ref,
                     entity=args.entity, params={"entity": args.entity, "allow_gap": args.allow_gap})

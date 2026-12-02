@@ -48,15 +48,31 @@ def build_spark(app_name: str, master: str | None = None, conf: dict[str, Any] |
     spark = builder.enableHiveSupport().getOrCreate()
     spark.sparkContext.setLogLevel(os.environ.get("LAMBDA_SPARK_LOG_LEVEL", "WARN"))
     if task is not None:
-        task.spark_app_id = spark.sparkContext.applicationId
-        task.metric(spark_master=spark.sparkContext.master)
+        app_id = spark.sparkContext.applicationId
+        task.spark_app_id = app_id                       # audit.task_run keeps the last one ...
+        apps = task.extra_metrics.get("spark_app_ids", [])
+        task.metric(spark_master=spark.sparkContext.master,  # ... and the metrics every one (a task may use several)
+                    spark_app_ids=[*apps, app_id] if app_id not in apps else apps)
     return spark
 
 
+# Free space the Spark scratch disk must keep (system SSD: Postgres, Airflow). Below it, jobs are cancelled.
+SCRATCH_RESERVE_GIB = 25
+
+
 @contextmanager
-def spark_session(app_name: str, master: str | None = None, conf: dict[str, Any] | None = None) -> Iterator[Any]:
+def spark_session(app_name: str, master: str | None = None, conf: dict[str, Any] | None = None, *,
+                  scratch_guard: bool = True) -> Iterator[Any]:
+    """A SparkSession that is stopped at the end (its scratch files go with it), watched by the scratch guard."""
+    from pipelines.commons.disk_guard import ScratchGuard
+
     spark = build_spark(app_name, master=master, conf=conf)
     try:
-        yield spark
+        if not scratch_guard:
+            yield spark
+            return
+        reserve = float(get_settings().get("LAMBDA_SCRATCH_RESERVE_GIB", str(SCRATCH_RESERVE_GIB)))
+        with ScratchGuard(spark, reserve, task=current_task()):
+            yield spark
     finally:
         spark.stop()

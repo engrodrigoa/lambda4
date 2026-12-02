@@ -11,6 +11,10 @@ OPTIMIZE only where it pays (ADR 0005, `--optimize auto`): a table with at least
 file is below SMALL_FILE_MB. Delta's defaults (minFileSize = maxFileSize = 1 GiB) call every file under 1 GiB "small"
 and rewrite it with ONE core per 1 GiB bin: in 2026-09 that rewrote the fresh silver/gold tables (~50 of 69 min).
 Here only files < SMALL_FILE_MB are compacted, into files of up to DELTA_TARGET_FILE_MB (4x more bins in parallel).
+
+Tables with deletion vectors (the SCD2 history, ADR 0011) always get OPTIMIZE: Delta then also rewrites any file with
+more than 5 % of its rows marked deleted (`optimize.maxDeletedRowsRatio`), and does nothing when none is (measured).
+That purge is what finally frees the space of versions the monthly MERGE closed.
 """
 from __future__ import annotations
 
@@ -38,11 +42,14 @@ SPARK_CONF = {
 }
 
 
-def optimize_decision(num_files: int | None, size_bytes: int | None, mode: str = "auto") -> tuple[bool, str]:
+def optimize_decision(num_files: int | None, size_bytes: int | None, mode: str = "auto", *,
+                      deletion_vectors: bool = False) -> tuple[bool, str]:
     """(run OPTIMIZE?, why) from DESCRIBE DETAIL numbers; pure function (unit-tested)."""
     if mode in ("always", "never"):
         return mode == "always", f"--optimize {mode}"
     files, size = int(num_files or 0), int(size_bytes or 0)
+    if deletion_vectors and files:
+        return True, "deletion vectors: purge files with > 5 % of rows deleted (no-op when none)"
     if files < OPTIMIZE_MIN_FILES:
         return False, f"{files} files < {OPTIMIZE_MIN_FILES}"
     avg_mb = size / files / MIB
@@ -83,8 +90,11 @@ def main(argv: list[str] | None = None) -> int:
             for db, layer in DATABASES.items():
                 for table in delta_tables(spark, db):
                     t0 = time.monotonic()
-                    before = spark.sql(f"DESCRIBE DETAIL {table}").select("numFiles", "sizeInBytes").first()
-                    optimize, why = optimize_decision(before["numFiles"], before["sizeInBytes"], args.optimize)
+                    before = spark.sql(f"DESCRIBE DETAIL {table}") \
+                        .select("numFiles", "sizeInBytes", "tableFeatures").first()
+                    optimize, why = optimize_decision(
+                        before["numFiles"], before["sizeInBytes"], args.optimize,
+                        deletion_vectors="deletionVectors" in (before["tableFeatures"] or []))
                     opt = (0, 0)
                     if optimize:
                         opt = spark.sql(f"OPTIMIZE {table}") \

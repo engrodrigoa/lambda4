@@ -62,4 +62,33 @@ the Spark event logs (History Server) and `audit.log_event`:
   files and many tiny ones is only compacted once the tiny ones dominate. Monthly SCD2 MERGEs rewrite most files of a
   table anyway (closes and absences touch every file) and optimized writes keep those right-sized.
 * Not done (follow-ups): deletion vectors for the monthly MERGE (would write only changed rows), `VACUUM ... LITE`
-  (skip the full listing on SeaweedFS), avoiding the second 15 GB cache in `scd2.apply_month`.
+  (skip the full listing on SeaweedFS). Deletion vectors and the second cache: done, see the amendment below and ADR 0011.
+
+## Amendment — scratch disk of the silver task (2026-12-02)
+
+The 2026-07 load (SCD2 baseline) took 82 GiB of the SSD scratch in `estabelecimentos.silver`; free space on `/`
+(Postgres, Airflow) fell to 44 GiB. Event log `app-20261130220503-0001`: dedup shuffle 24.4 GiB, cached `ranked`
+14.6 GiB, cached `src` 11.1 GiB, Delta's `mergeMaterializedSource` 19.0 GiB (DISK_ONLY, uncompressed), MERGE shuffle
+19.1 GiB. Every byte stayed until the application stopped.
+
+Decisions:
+
+* **Two Spark applications per SCD2 entity** in `rfb04_silver`: `-dedup` writes the deduplicated rows to a local
+  Delta stage (`/srv/scratch/rfb-stage/<entity>-YYYYMM`, deleted when the task ends); `-merge` runs the checks, the
+  quarantine and the MERGE from there. A stopped application's scratch is deleted, so the dedup shuffle is gone before
+  the MERGE. No `persist()` remains in the silver path.
+* **`scd2.apply_month` stages its inputs** (source with key and hashes, changed keys, changed rows) as local Delta
+  tables and runs the MERGE with `spark.databricks.delta.merge.materializeSource = none` for that statement only. The
+  changed keys come from a join of `(_key, row_hash)` only; their full rows are picked with a broadcast semi join up
+  to 2 M keys. Delta's `auto` mode copies DataFrame-built sources even when they only read Delta (measured), and its
+  copy is uncompressed; ours is zstd parquet and read twice.
+* **Scratch guard on every Spark task** (`pipelines/commons/disk_guard.py`, used by `spark_session`): a thread polls
+  the free space of `spark.local.dir` every 5 s and cancels all jobs below `LAMBDA_SCRATCH_RESERVE_GIB` (default 25);
+  the task fails with BLOCK `spark.scratch_reserve`. The PASS rows record each task's lowest free space. BLOCK because
+  a full system disk breaks Postgres and Airflow, not just the run (owner decision, 2026-12-01).
+* `rfb00_preflight` warns below 110 GiB free on the scratch disk (was 40).
+* Table stats (`audit.delta_table_stats`) describe the last commit that wrote data, skipping metadata-only commits
+  (the gold aggregate logged 0 rows because its comment commit came after the write).
+
+Measured locally (12 M synthetic rows): month-2 peak 23.0 → 18.0 GiB, month-1 peak 11.2 → 7.1 GiB. Not enough for
+the second real month on its own (about 130 GiB estimated): deletion vectors (ADR 0011) bring it to about 80 GiB.

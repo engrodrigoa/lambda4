@@ -103,3 +103,83 @@ def test_dedup_single_window_exact_dups_with_nulls_and_type1_tiebreak(spark, lak
     w = {r["cnpj"]: r for r in winners.collect()}
     assert w["11222333000181"]["telefone_1"] == "11111111"   # total order: ties broken by every column, ascending
     assert [r["telefone_1"] for r in losers.collect()] == ["22222222"]
+
+
+# --------------------------------------------------------------------------- rfb04: two Spark applications per month
+class FakeTask:
+    """What rfb04's phases use of a TaskRun: checks (with the real severities), counters, metrics, a logger."""
+
+    def __init__(self):
+        import logging
+
+        self.log, self.task_id, self.checks, self.counts, self.extra_metrics = logging.getLogger("t"), "t", {}, {}, {}
+        self.ctx = type("Ctx", (), {"run_id": "run"})()
+
+    def check(self, name, passed, **kw):
+        from pipelines.commons import dq
+
+        self.checks[(name, kw.get("entity"))] = (passed, kw.get("observed"))
+        if not passed and dq.severity_of(name) is dq.Severity.BLOCK:
+            raise dq.BlockingCheckFailed(name, kw.get("message", ""))
+        return passed
+
+    def add(self, **kw):
+        for k, v in kw.items():
+            self.counts[k] = self.counts.get(k, 0) + (v or 0)
+
+    def metric(self, **kw):
+        self.extra_metrics.update(kw)
+
+
+def test_silver_two_applications_over_two_months(spark, lake, tmp_path, monkeypatch):
+    """stage_entity (dedup -> local Delta) then merge_entity (checks, quarantine, SCD2), as the task runs them in two
+    Spark applications; the staged folder is removed by the caller and the history must be the expected one."""
+    import shutil
+
+    from pipelines.commons.ctrl import InMemoryCtrl
+    from pipelines.commons.quarantine import Quarantine
+    from pipelines.rfb import rfb04_silver
+
+    monkeypatch.setenv("LAMBDA_SCRATCH_DIR", str(tmp_path / "scratch"))
+    monkeypatch.setenv("RFB_START_MONTH", "2026-07")
+    for db in ("rfb_bronze", "audit"):
+        spark.sql(f"DROP DATABASE IF EXISTS {db} CASCADE")
+    spark.sql(f"CREATE DATABASE rfb_bronze LOCATION '{(lake / 'bronze').as_uri()}'")
+    jul, aug = RefMonth(2026, 7), RefMonth(2026, 8)
+    months = {
+        jul: [estab(nome_fantasia="A"), estab(nome_fantasia="A"),                        # exact duplicate
+              estab(cnpj_ordem="0002", cnpj_dv="62", nome_fantasia="FILIAL"),
+              estab(cnpj_ordem="0002", cnpj_dv="62", nome_fantasia="OUTRA", data_situacao_cadastral="20190101")],
+        aug: [estab(nome_fantasia="B"),                                                  # changed
+              estab(cnpj_basico="99999999", nome_fantasia="NOVA")],                      # new; the filial is absent
+    }
+    ctrl, task = InMemoryCtrl(), FakeTask()
+    quarantine = Quarantine(spark, bucket="audit").ensure()
+    results = {}
+    for ref, rows in months.items():
+        df = bronze(spark, "estabelecimentos", rows)
+        df.selectExpr("*", f"{ref.yyyymm} AS _ref_month").write.format("delta").mode("append") \
+            .option("path", (lake / "bronze" / "estabelecimentos").as_uri()).saveAsTable("rfb_bronze.estabelecimentos")
+        ctrl.set_watermark({"pipeline": "rfb", "layer": "bronze.estabelecimentos", "ref_month": ref.yyyymm,
+                            "status": "DONE", "rows": len(rows), "run_id": "run"})
+        stage = rfb04_silver.stage_dir("estabelecimentos", ref)
+        staged = rfb04_silver.stage_entity(task, spark, ctrl, ref, "estabelecimentos", False, stage)
+        results[ref] = rfb04_silver.merge_entity(task, spark, ctrl, quarantine, ref, "estabelecimentos", stage,
+                                                 staged)
+        assert sorted(p.name for p in stage.iterdir()) == ["ranked"]   # apply_month cleans its own staging
+        shutil.rmtree(stage)
+
+    assert results[jul]["exact_duplicates"] == 1 and results[jul]["conflicts"] == 1
+    assert task.checks[("silver.conflicting_duplicates", "estabelecimentos")] == (True, 0)   # the last month (aug)
+    assert spark.table("audit.quarantine").where(f"ref_month = {jul.yyyymm}").count() == 1
+    a = results[aug]
+    assert (a["new_keys"], a["changed_keys"], a["absent_keys"], a["current_rows"]) == (1, 1, 1, 2)
+    hist = sorted((r["cnpj"], r["nome_fantasia"], r["valid_from"], r["valid_to"], r["change_type"], r["closed_reason"])
+                  for r in spark.table("rfb_silver.estabelecimento_hist").collect())
+    assert hist == sorted([
+        ("11222333000181", "A", 202607, 202607, "NEW", "CHANGED"),
+        ("11222333000181", "B", 202608, None, "CHANGED", None),
+        ("11222333000262", "FILIAL", 202607, 202607, "NEW", "ABSENT"),   # the latest situation date won the conflict
+        ("99999999000181", "NOVA", 202608, None, "NEW", None),
+    ])
+    assert ctrl.last_applied("rfb", "silver.estabelecimentos") == aug.yyyymm
