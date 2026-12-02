@@ -88,7 +88,9 @@ def lc214_health_board() -> dict:
         FROM audit.task_run t
         WHERE t.run_id = (SELECT run_id FROM audit.pipeline_run WHERE {T} ORDER BY started_at DESC LIMIT 1)
         ORDER BY t.started_at"""), status_cols=("status",),
-        desc="skip_reason distingue 'em dia' (up_to_date) de 'não pôde rodar' (optional_layer_missing = Ollama fora)."),
+        desc="skip_reason: por que o exit 99. 'Em dia' (up_to_date, source_unchanged, *_up_to_date) vs 'não pôde "
+             "rodar' (optional_layer_missing / llm_unavailable = Ollama fora, law_not_loaded, *_not_current). "
+             "exit_99 = o script não disse; a mensagem fica em metrics->>'skip_detail'."),
         24, 9)
 
     b.row("2 · Custo das etapas")

@@ -47,6 +47,8 @@ reproducible by others, so it can spend hours of CPU where the portfolio cannot.
    * lc06 compares cases, adds `answered` (answers shown to answerable phrasings) and a **refusal-collapse** rule: a
      group that answered before and answers nothing now fails whatever the tolerance;
    * every exit 99 records `skip_reason` (up_to_date | optional_layer_missing), every gate `gate_verdict`; the health
+     (amended 2026-12-02: when the script does not set it, `run_script` records the script's last event code, e.g.
+     `llm_unavailable`, `law_not_loaded`, else the neutral `exit_99`, never a default `up_to_date`)
      task checks that each gate judged within 8 days (WARN) and that every LLM call and phrasing left its row;
    * `health_checks` is BLOCK on content parity by an aggregate hash of (id, row_hash), single version, vector-id
      parity and same law: a red store stops the gates (datalabs ran them with `fail_on="never"`).

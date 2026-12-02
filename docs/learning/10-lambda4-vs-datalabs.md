@@ -50,7 +50,7 @@ Legenda: ✅ existe e roda · 🟡 existe em parte, ou só fora do CI · ❌ nã
 | Runner de etapa (audit, logs JSON, métricas) | ✅ `pipelines.observability.run` | ✅ `run_script` → `TaskRun` | equivalentes |
 | Uso do LLM por chamada (`ai.llm_call`) | ✅ | ✅ | igual |
 | **Trace por resposta** (golden, CLI, chat) | ❌ só o relatório do golden (O1) | ✅ `ai.lc214_trace` + feedback | só lambda4 |
-| **Por que pulou** (`skip_reason`) | ❌ exit 99 tem uma cor só (F1) | ✅ `up_to_date` / `optional_layer_missing` | só lambda4 |
+| **Por que pulou** (`skip_reason`) | ❌ exit 99 tem uma cor só (F1) | ✅ `up_to_date` / `optional_layer_missing` / código do último evento do script (`llm_unavailable`, ...) | só lambda4 |
 | Spans OTel → Tempo | ❌ (datalabs tem Loki e Prometheus, não Tempo) | ✅ | lambda4 |
 | **Alertas fora do Airflow** | ❌ o alerta mora no DAG que ele vigia (O3) | ✅ `LC214RagStale`, `LC214GateFailed` + teste de regra | só lambda4 |
 | Board de saúde do RAG | 🟡 board único `datalabs-rag-lc214` | ✅ `lc214-health` | lambda4 separa saúde de qualidade |

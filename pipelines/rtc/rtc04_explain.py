@@ -707,6 +707,8 @@ def run(conn, llm: gen.LLM, *, force: bool = False, do_gate: bool = False, max_m
         if x["present"] and (not x["outcome_ok"] or x.get("cites_expected") is False or x.get("mentions_ok") is False):
             log_event(logger, "explain_golden_miss", f"{x['case']} {x['cclasstrib']}: {x}", level=30, **x)
     loaded = EXIT_OK if done else EXIT_SKIPPED              # a budget of 0 generates nothing: never exit 0 for that
+    if not done:                                            # the events logged since are not why it skipped
+        step.set(skip_reason="nothing_generated")
     if not do_gate:
         return loaded
     failures, notes = gate(m, load_baseline(baseline_path))
@@ -784,6 +786,8 @@ def cli_clean_stored(conn, out=print) -> int:
         done, left = clean_stored(cur)
     conn.commit()
     out(f"{done} stored texts cleaned, {left} left as stored")
+    if not done:
+        current_step().set(skip_reason="nothing_to_clean")
     return EXIT_OK if done else EXIT_SKIPPED
 
 
