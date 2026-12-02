@@ -18,21 +18,14 @@ Reuses rtc04's reader and facts (one wording of the table everywhere). lc06 neve
 """
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass, field
 from datetime import date
 
+from pipelines.commons.ai.reply_text import strip_citation_tail
 from pipelines.lc214.router import RtcEntry, RtcIndex, wants_is
 from pipelines.rtc.rtc04_explain import Classe, facts, read_classes
 
 USABLE = ("explained", "no_anchor")
-# gemma writes the JSON `citations` again at the end of the text ("Citations:\n- artigo: 133, ...", 37 of the first 50
-# explanations): the page already lists the provisions under "Fundamentos", so the copy is cut when shown
-CITATION_TAIL = re.compile(r"\n\s*(?:\*\*)?cita(?:tions?|ç(?:ões|ao))(?:\*\*)?\s*:.*\Z", re.IGNORECASE | re.DOTALL)
-
-
-def clean_explanation(text: str) -> str:
-    return CITATION_TAIL.sub("", text or "").rstrip()
 
 
 @dataclass
@@ -69,7 +62,7 @@ class RtcServing:
             body = facts(s.classe)
             if s.explanation and s.outcome == "explained":
                 body += ("\n\nExplicação (gerada a partir da LC 214/2025; citações conferidas):\n"
-                         + clean_explanation(s.explanation))
+                         + strip_citation_tail(s.explanation))  # a row stored before rtc04 cut it
             elif s.explanation and s.outcome == "no_anchor":
                 body += "\n\n" + s.explanation
             elif s.classe.anchors and law_text:

@@ -72,8 +72,9 @@ def test_load_on_the_lab_database():
     assert all(e.anchors == tuple(dict.fromkeys(e.anchors)) for rows in s.index.by_code.values() for e in rows)
 
 
-def test_the_citation_list_the_model_repeats_in_the_text_is_cut():
-    text = "A redução de 60% vem do art. 133.\n\nCitations: \n- artigo: 133, dispositivo: caput"
-    assert sv.clean_explanation(text) == "A redução de 60% vem do art. 133."
-    assert sv.clean_explanation("Cita o art. 5º: citações conferidas no texto.") == \
-        "Cita o art. 5º: citações conferidas no texto."                     # inline, not a trailing list
+def test_a_text_stored_before_rtc04_cut_the_citation_list_is_cut_when_shown():
+    s = sv.RtcServing(sv.RtcIndex({}), {"200038": [sv.Served(
+        classe(1, "200038"), "A redução de 60% vem do art. 138.\n\nCitations: \n- artigo: 138, dispositivo: caput",
+        "explained")]})
+    shown = s.lookup_text(["200038"])
+    assert shown.endswith("A redução de 60% vem do art. 138.") and "artigo:" not in shown

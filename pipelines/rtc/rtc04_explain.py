@@ -13,7 +13,9 @@ the LC 214 RAG (the auditor's words against the law's, ADR 0015) is not in the w
 Barriers (the same code as lc06): the model's `answerable`, then every citation, from the JSON field and from the
 text, resolved by the router's parser and checked against the provisions the context SHOWED. An explanation that
 cites nothing it was shown is not shown ("refused"). A classification with no linked provision ("Regra Geral",
-another law only) gets a fixed text, without the LLM (`no_anchor`).
+another law only) gets a fixed text, without the LLM (`no_anchor`). The copy of the citations list a model may append
+to its text (`reply_text.strip_citation_tail`) is cut before the barriers read the text and before it is stored;
+texts stored before that are cut at the start of each run (`clean_stored`, no LLM, fingerprints kept).
 
 Checks per row, deterministic, stored with it:
     cita_ponte         a valid citation falls on a provision of the bridge (or inside it): the explanation rests on
@@ -36,6 +38,7 @@ Run in the lab (Postgres, the law served, the Ollama of profile `ai`):
     python -m pipelines.rtc.rtc04_explain 200038              explain one cClassTrib now, print it (nothing written)
     python -m pipelines.rtc.rtc04_explain --review            the golden cases as stored, for a human verdict
     python -m pipelines.rtc.rtc04_explain --write-baseline    record the current metrics as the gate's baseline
+    python -m pipelines.rtc.rtc04_explain --clean-stored      cut the repeated citations list from stored texts
 Exit codes: 0 generated | 99 nothing to do, no Ollama, law or bridge not ready | 1 failure (incl. the gate).
 """
 from __future__ import annotations
@@ -60,6 +63,7 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")
 
 from pipelines.commons.ai.llm_usage import from_ollama, record_llm_call  # noqa: E402
 from pipelines.commons.ai.numbers import pct, percents, ungrounded_numbers  # noqa: E402,F401 - shared since ADR 0010
+from pipelines.commons.ai.reply_text import strip_citation_tail  # noqa: E402
 from pipelines.commons.logger import get_logger, log_event  # noqa: E402
 from pipelines.commons.step import current_step  # noqa: E402
 from pipelines.lc214 import lc06_generate as gen  # noqa: E402
@@ -322,19 +326,20 @@ def _read_reply(e: Explanation, task: Task, resp: dict, index: Index, decision: 
         e.recusa, e.explicacao = e.outcome, REFUSAL
         return e
     shown = set(e.dispositivos_contexto)
+    text = strip_citation_tail(reply["answer"])     # the text as stored and shown is the text the barriers read
     a = gen.Answer(f"cClassTrib {e.cclasstrib}", "anchor", "explain", context_ids=sorted(shown))
     a.citations = [gen.check_citation(cit, index, shown) for cit in reply["citations"]]
-    a.text_citations, a.cites_text = gen.text_citations(reply["answer"], index, shown), decision == "model_text"
+    a.text_citations, a.cites_text = gen.text_citations(text, index, shown), decision == "model_text"
     a.answerable, a.refusal = gen.decide(None, reply["answerable"], bool(a.valid_ids), decision)
     e.citacoes, e.violacoes = a.counted, len(a.violations)
     e.dispositivos_citados = a.valid_ids
     if not a.answerable:
-        e.outcome, e.recusa, e.explicacao, e.resposta_modelo = "refused", a.refusal, REFUSAL, reply["answer"]
+        e.outcome, e.recusa, e.explicacao, e.resposta_modelo = "refused", a.refusal, REFUSAL, text
         return e
-    e.outcome, e.explicacao = "explained", reply["answer"]
+    e.outcome, e.explicacao = "explained", text
     e.fontes = [gen.full_label(p) for p in a.valid_ids]
     e.cita_ponte = cites_bridge(a.valid_ids, e.dispositivos_ponte)
-    e.numeros_sem_fonte = ungrounded_numbers(reply["answer"], facts(task.classe), context_text(task.blocks))
+    e.numeros_sem_fonte = ungrounded_numbers(text, facts(task.classe), context_text(task.blocks))
     return e
 
 
@@ -577,6 +582,36 @@ def upsert(cur, e: Explanation, rtc_sha: str, law_sha: str) -> None:
                 f"ON CONFLICT (cltr_id) DO UPDATE SET {updates}", params)
 
 
+def _checked_in(text: str | None) -> tuple[list[str], set]:
+    """What the stored checks read in a text: the citations of its prose and the percentages it states."""
+    return [c.label() for c in gen.parse_citations(text or "")], percents(text)
+
+
+def clean_stored(cur) -> tuple[int, int]:
+    """Cut the copy of the citations list from texts stored before rtc04 cut it (no LLM, fingerprints kept).
+
+    Rewrites only the text, so it does so only where the cut part held nothing the stored checks counted (citations
+    in the prose, percentages): the other columns stay what a regeneration with the cut would compute. A row whose
+    tail did hold one is left as stored (serving still cuts it when shown) and counted. A human review of a rewritten
+    golden row turns `stale` (its sha moves). Returns (rewritten, left)."""
+    cur.execute(f"SELECT cltr_id, explicacao, resposta_modelo FROM {TABLE} WHERE outcome IS NOT NULL")
+    done = left = 0
+    for cltr_id, explicacao, resposta in cur.fetchall():
+        new = [None if t is None else strip_citation_tail(t) for t in (explicacao, resposta)]
+        if new == [explicacao, resposta]:
+            continue
+        if any(_checked_in(old) != _checked_in(cut) for old, cut in zip((explicacao, resposta), new)):
+            left += 1
+            continue
+        cur.execute(f"UPDATE {TABLE} SET explicacao = %s, resposta_modelo = %s WHERE cltr_id = %s", (*new, cltr_id))
+        done += 1
+    if done or left:
+        log_event(logger, "explanations_cleaned", f"cut the repeated citations list from {done} stored texts"
+                  f"{f'; {left} left as stored (the cut part held a citation or a percentage)' if left else ''}",
+                  level=30 if left else 20, cleaned=done, left=left)
+    return done, left
+
+
 # --------------------------------------------------------------------------- the run
 def _ready(cur) -> tuple[str, str] | None:
     rtc_sha, law_sha, bridge = versions(cur)
@@ -612,6 +647,8 @@ def run(conn, llm: gen.LLM, *, force: bool = False, do_gate: bool = False, max_m
         if not ready:
             return EXIT_SKIPPED
         rtc_sha, law_sha = ready
+        if any(clean_stored(cur)):
+            conn.commit()
         store = rt.PgStore(cur)
         law_ids = set(store.ids())
         stale = golden_violations(golden, law_ids)
@@ -741,6 +778,15 @@ def cli_review(conn, golden_path: Path = GOLDEN_PATH, out=print) -> int:
     return EXIT_OK
 
 
+def cli_clean_stored(conn, out=print) -> int:
+    """The one-off fix of texts stored before the cut (the batch also runs it): no Ollama needed."""
+    with conn.cursor() as cur:
+        done, left = clean_stored(cur)
+    conn.commit()
+    out(f"{done} stored texts cleaned, {left} left as stored")
+    return EXIT_OK if done else EXIT_SKIPPED
+
+
 def cli_write_baseline(conn, llm: gen.LLM, golden_path: Path = GOLDEN_PATH,
                        baseline_path: Path = BASELINE_PATH, out=print) -> int:
     golden = load_golden(golden_path)
@@ -770,6 +816,8 @@ def main(argv=None) -> int:
     ap.add_argument("--max-minutes", type=float, default=MAX_MINUTES, help="no new call after this (default %(default)s)")
     ap.add_argument("--review", action="store_true", help="print the golden cases as stored")
     ap.add_argument("--write-baseline", action="store_true", help="record the current metrics as the baseline")
+    ap.add_argument("--clean-stored", action="store_true",
+                    help="cut the repeated citations list from stored texts (no LLM; the batch also does it)")
     args = ap.parse_args(argv)
     from pipelines.commons.ai.db import get_pg_connection
 
@@ -777,6 +825,8 @@ def main(argv=None) -> int:
     try:
         if args.review:
             return cli_review(conn)
+        if args.clean_stored:
+            return cli_clean_stored(conn)
         llm = gen.OllamaClient()
         if args.write_baseline:
             return cli_write_baseline(conn, llm)
