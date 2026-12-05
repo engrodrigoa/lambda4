@@ -1,6 +1,6 @@
 # Design 0003 — Swimlanes of the AI tax-auditor (project 4)
 
-**Status:** DRAFT for alignment (2026-12-05). Builds on [design 0002](0002-nfe-ai-tax-auditor.md) (problem, scope,
+**Status:** ACCEPTED (owner, 2026-12-05). Builds on [design 0002](0002-nfe-ai-tax-auditor.md) (problem, scope,
 decisions D1–D5). This document plans the flow stage by stage; the milestones and the ADRs it requires are at the
 end (§7, §8). Nothing here is built yet.
 
@@ -82,7 +82,7 @@ Reports and notices are **on demand** (the auditor asks in the app); there is no
 | **2. Observability** | items in scope = items evaluated (none skipped); findings per rule this run vs last; duration, Spark spill, `disk_guard` | queue size and age; items per hour; LLM latency and tokens (`ai.llm_call`); timeouts; degraded mode on/off | findings = gold totals (counts, Δ); freshness from issue to gold; chain stage in `audit.v_*_cadeia` |
 | **3. Data quality** | items whose required fields are missing are *not judged* by the rule that needs them (counted, shown as coverage), never silently passed | inputs complete (description, NCM, candidates ≥ 1); zero candidates is a finding about the reference, not an LLM call | orphan keys, superseded findings excluded from current views |
 | **4. Auditor quality** | **gate on the ground truth**: per rule, recall 100 % and no false positive on the synthetic set; a rule-set version that fails is not promoted (baseline + ratchet as ADR 0009) | **gate**: top-1 accuracy among candidates, refusal rate, citation validity, against the semantic anomalies of the manifest; baseline per model/prompt version (as lc05/lc06) | Δ recomputed independently from silver = Δ in gold |
-| **5. Proof** | every finding carries its evidence and versions (P4); time travel answers "what did we believe on date X" | a suggestion is never a finding (grade *review*); shows its candidates and citation | the numbers the reports and notices quote |
+| **5. Proof** | every finding carries its evidence and versions (P4); the reference SCD2 answers "what did we believe on date X" (time travel only covers the VACUUM window, ADR 0012 §5) | a suggestion is never a finding (grade *review*); shows its candidates and citation | the numbers the reports and notices quote |
 
 ### 3.3 Consumption stages
 
@@ -156,7 +156,7 @@ numbers (the owner's rule in the NF-e projects).
 
 | ADR | Decides | Before milestone |
 |---|---|---|
-| 0012 | NF-e lakehouse layout: Delta tables, partitions, landing paths, delivery control (`ctrl`), budget check (D1, D2) | 1 |
+| [0012](../adr/0012-nfe-lakehouse-layout.md) (accepted) | NF-e lakehouse layout: Delta tables, partitions, landing paths, delivery control (`ctrl`), budget check (D1, D2) | 1 |
 | 0013 | Fiscal findings model: grain, grades, Δ, append-only + supersede, re-audit scope on `RTC_REF` | 3 |
 | 0014 | Rule catalog and rate seed as versioned data: interpretation status ("to validate"), NT 2025.002 mapping, which rules the authorizer already rejects | 3 |
 | 0015 | Bounded agent: intents, query catalog, fact pack, guards, seal, degraded mode | 5 |

@@ -1,7 +1,7 @@
 # Design 0002 — AI tax-auditor agent for NF-e under the tax reform (project 4)
 
-**Status:** DRAFT for alignment (2026-12-05). This document defines the problem, the idea end to end and the scope.
-It does not plan the build: swimlanes, milestones and ADRs come after the owner accepts it.
+**Status:** ACCEPTED (owner, 2026-12-05). This document defines the problem, the idea end to end and the scope.
+The build plan (swimlanes, milestones, ADRs) is [design 0003](0003-nfe-auditor-swimlanes.md).
 
 **Decisions recorded (owner, 2026-12-05):**
 
@@ -239,7 +239,7 @@ the operational and interactive AI state lives in **Postgres**; the agent's quer
 | Bronze, silver (nota, item, evento), quarantine | Delta (PySpark; Spark 4 reads XML natively with `from_xml`) | volume |
 | RTC reference, versioned | Delta, SCD2 by table version, mirrored from `ref_rtc` (as `databricks-nfe-lakehouse` does) | mass join with the items on `dhEmi` |
 | Rule catalog, rate seed | Delta (small, versioned) | joined in the same Spark plan as the items |
-| L0/L1 engine → findings | Delta, append-only, `superseded_by` | volume; time travel answers "which data and rule produced this finding" (P4); Change Data Feed answers "what changed between two re-audits" (P7) |
+| L0/L1 engine → findings | Delta, append-only, `superseded_by` | volume; the stamps on each finding + the reference SCD2 answer "which data and rule produced this finding" (P4); the `superseded_by` chain answers "what changed between two re-audits" (P7); time travel and CDF only reach the VACUUM window (168 h), so they serve diagnosis, not proof ([ADR 0012](../adr/0012-nfe-lakehouse-layout.md) §5) |
 | L2 suggestions | Delta (written by the L2 task) | evaluated against ground truth in bulk |
 | Gold (risk marts, audit batches) | Delta | BI and agent |
 | Agent query catalog | DuckDB views over the gold (`pipelines/commons/lake.py`) | answers in seconds without starting Spark for a chat question |
@@ -249,8 +249,9 @@ the operational and interactive AI state lives in **Postgres**; the agent's quer
 
 **Why the lakehouse.** A state tax authority receives notes continuously, each with several items; L0/L1 read every
 item and a new RTC version can trigger a re-audit over months. That is bulk analytical scanning, and it must be
-shown to scale in a corporate setting, not only to fit the lab. Delta also carries principles P3, P4 and P7 for
-free (versioned reference, time travel, CDF), the SCD2 machinery already exists in `pipelines/commons/scd2.py`, and
+shown to scale in a corporate setting, not only to fit the lab. Delta also supports principles P3, P4 and P7
+(versioned reference, append-only findings with supersede; time travel and CDF for short-range diagnosis), the SCD2
+machinery already exists in `pipelines/commons/scd2.py`, and
 the stack is the open-source, on-premises counterpart of `databricks-nfe-lakehouse` (Databricks certification path).
 
 **Why not everything in the lakehouse.** Batch AI fits the lake (L2 over a queue, versioned evaluation sets,
