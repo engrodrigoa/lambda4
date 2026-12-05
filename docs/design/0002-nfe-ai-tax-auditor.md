@@ -3,8 +3,15 @@
 **Status:** DRAFT for alignment (2026-12-05). This document defines the problem, the idea end to end and the scope.
 It does not plan the build: swimlanes, milestones and ADRs come after the owner accepts it.
 
-**Decisions recorded:** D1 (2026-12-05) — lakehouse for the data, Postgres for operations and interactive AI, DuckDB
-as the agent's query engine (§5.1).
+**Decisions recorded (owner, 2026-12-05):**
+
+| # | Decision | Where |
+|---|---|---|
+| D1 | Lakehouse for the data, Postgres for operations and interactive AI, DuckDB as the agent's query engine | §5.1 |
+| D2 | Storage budget of ~20 GB for the whole project (landing + lake, history included) | §8.1 |
+| D3 | Both sides in v1: the auditor's report **and** a draft self-regularization notice for the taxpayer (approved by the auditor before it exists outside the system) | §3.1, §5.3 |
+| D4 | The base generator is the one in `databricks-nfe-lakehouse` (state tax authority view) | §8 |
+| D5 | Everything the end user reads (reports, notices, chat) is in pt-BR; code and technical docs stay in English | §5.3 |
 
 **Centralizing argument:** *fiscal compliance with an AI agent as the auditor.* Every NF-e item is checked against
 the official classification table and the law; the agent writes the audit report, explains each finding with its
@@ -108,7 +115,7 @@ template (degraded mode): the audit never depends on the model being up.
 | # | Principle | Why |
 |---|---|---|
 | P1 | **Facts from SQL, words from the LLM.** Every number in a report must exist in its fact pack (`numbers_without_source` = 0) and every citation must resolve to a provision shown | an auditor's report cannot contain an invented figure |
-| P2 | **The agent recommends, the auditor decides.** No assessment, no notice is issued by the system | the tax assessment is a bound, exclusive act of the authority (CTN art. 142); automated decisions over personal data must be reviewable (LGPD art. 20) |
+| P2 | **The agent recommends, the auditor decides.** The system issues no assessment; it drafts notices, and a notice exists outside the system only after an auditor approves it | the tax assessment is a bound, exclusive act of the authority (CTN art. 142); automated decisions over personal data must be reviewable (LGPD art. 20) |
 | P3 | **Judge on the date of the fact.** The reference used is the one in force on `dhEmi` | a later table must not condemn an earlier item |
 | P4 | **Every judgment is reproducible.** Findings carry rule version, `rtc_sha`, `law_version`, model, prompt version | an auditor must be able to re-run and get the same verdict |
 | P5 | **The auditor is audited.** Detection is measured against synthetic ground truth (precision/recall per rule and per level), with baselines and gates as in lc05/lc06 | an AI auditor is only credible with its own error rates |
@@ -134,8 +141,12 @@ template (degraded mode): the audit never depends on the model being up.
   rate, base, amounts, totals, operation coherence) plus L2 classification plausibility.
 * **Audit unit:** the *audit batch* (`lote de auditoria`) = a scope defined by filters (period, issuer, recipient
   UF, `cClassTrib`, CFOP, risk), so the same engine serves a daily sweep and an auditor's ad hoc question.
-* **Outputs:** findings with tax difference; batch report; note dossier; answers in the chat; review queue with the
-  auditor's verdict; governance dashboards.
+* **Outputs, both sides (D3):**
+  * *tax authority:* findings with tax difference; batch report; note dossier; answers in the chat; review queue
+    with the auditor's verdict; governance dashboards;
+  * *taxpayer:* a draft self-regularization notice per issuer (cooperative compliance, LC 225/2026), built only from
+    findings the auditor judged *procedente*, written in plain language, with what to correct and the legal basis.
+    The auditor approves, edits or discards it; the system never sends it.
 * **Re-audit** when the RTC table changes (asset from DAG `rtc_ref`).
 * **Synthetic data with ground truth**, including anomalies that only L2 can see.
 * **Observability** as every lambda4 project: audit, metrics, logs, traces, chain tracing, dashboards as code.
@@ -150,7 +161,7 @@ template (degraded mode): the audit never depends on the model being up.
 | NFC-e, CT-e, NFS-e and other DF-e | same engine later (the RTC already binds codes per DF-e type) |
 | Buyer credit (crédito de IBS/CBS) | needs received notes and payment events; second phase |
 | ICMS / ISS rules | the point is the reform's taxes |
-| Issuing assessments or notices | P2 |
+| Issuing assessments; sending notices; any channel to the taxpayer | P2: the system drafts, the auditor decides and sends through the official channel |
 | Free text-to-SQL | P1: the router only picks from the query catalog |
 | External LLM APIs | P6 |
 | Statistical anomaly detection (prices, volumes) | useful signal for prioritization; later, as one more input to the risk score |
@@ -251,8 +262,8 @@ the same way (lakehouse plus an operational Postgres).
 * Three engines (Spark, DuckDB, Postgres) instead of one; each does what it is good at.
 * Open review items must be synced from the Delta findings to the Postgres review queue, and verdicts flow back to
   the lake for the quality metrics; the sync contract is designed with the swimlanes.
-* The datalake disk is small (320 GB, bus-powered, shared with RFB): the synthetic volume (open question 2) is sized
-  to be meaningful for Spark without filling it; raw XML stays on the landing disk, not on the datalake.
+* The datalake disk is small (320 GB, bus-powered, shared with RFB): the synthetic volume (D2, §8.1) is sized to
+  be meaningful for Spark without filling it; raw XML stays on the landing disk, not on the datalake.
 * NF-e Spark jobs share the CPU with RFB: they use the same pool (`rfb_spark`, one slot) or one of their own with
   the same rule that the two never run together; `disk_guard` applies as to every `spark_session`.
 
@@ -266,6 +277,7 @@ the same way (lakehouse plus an operational Postgres).
 | **suggestion** | item × L2 run | proposed code, candidates, cited provisions, confidence, model |
 | **report** (`parecer`) | batch or note × generation | fact pack hash, text, citations, numbers check, trace id |
 | **review** | finding/suggestion × auditor | verdict, comment, time; feeds the quality metrics |
+| **notice** (`notificação de autorregularização`) | issuer × audit batch × draft version | the *procedente* findings it covers, text, numbers check, status (draft → approved / discarded), approver |
 
 Database and schema names are decided with the swimlanes; note that `audit` is already the pipeline-audit schema,
 so the fiscal side needs another name (e.g. `fiscal` in the metastore for the Delta tables and in Postgres for the
@@ -278,6 +290,7 @@ review queue and reports).
 | `audit_batch` | "audite o lote de novembro do emitente X" | create/run batch → fact pack → batch report |
 | `explain_note` | "explique a nota 5226..." | findings + suggestions of the note → dossier |
 | `indicator` | "quanto de IBS em risco por cClassTrib em outubro?" | query catalog → table + short text |
+| `draft_notice` | "prepare a notificação do emitente X para o lote de novembro" | *procedente* findings of the issuer → fact pack → notice draft (D3) |
 | `explain_code` | "o que é o 200034?" | existing `rtc` route |
 | `law` | "o que diz o art. 138?" | existing LC 214 route |
 | `clarify` / out of scope | anything else | asks back or refuses, as lc06 does today |
@@ -286,6 +299,15 @@ review queue and reports).
 rule with counts, Δ and examples; items ranked by Δ; legal basis per rule (table fundamentação + LC 214 provisions
 via the bridge); L2 suggestions awaiting review; what was *not* checked and data caveats (quarantine, coverage);
 suggested posture (guidance / self-regularization vs. field audit); reproducibility stamp.
+
+**Self-regularization notice** (pt-BR, for the taxpayer, D3): who and which period; each divergence in plain words
+(item, what was declared, what the table and the law say, the difference in tax); the legal basis; what to correct
+and how (corrective document, next return); a statement that it is guidance and not an assessment; the auditor who
+approved it. Same guardrails as the report: numbers from the fact pack, citations resolved, no finding that is not
+*procedente*. The two outputs differ in audience and tone, not in facts: both are built from the same fact pack.
+
+**Language (D5):** reports, notices, chat answers and the auditor's UI are in pt-BR; prompts may be in pt-BR too.
+Code, identifiers, commits and technical docs stay in English, as in the rest of lambda4.
 
 ---
 
@@ -333,14 +355,34 @@ golden case needs the agent to cite them.
 
 ## 8. Synthetic data and ground truth
 
-* Start from the `databricks-nfe-lakehouse` generator (it already models a state tax authority's view: ~300 issuers,
-  issuer or recipient in GO), validated against the official XSD.
+* **Base (D4):** the `databricks-nfe-lakehouse` generator (`gerador/gen_nfe.py`, standard library only), already
+  done and validated against the official XSD `leiauteNFe_v4.00`. It models a state tax authority's view (~300
+  issuers, issuer or recipient in GO), injects ~2 % anomalies and writes a manifest (ground truth). It is ported, not
+  rewritten; what this project adds is below.
 * **Catalog grounded in the RTC:** products drawn so that their NCM and `cClassTrib` are real combinations (codes
   with NCM lists, reduced-rate annex items, full-rate items, non-incidence operations).
 * **Anomaly matrix 1:1 with the rule catalog**, plus *semantic* anomalies only L2 can see (a description that does
   not fit the reduced-rate code, with an NCM that the table cannot reject).
 * Ground-truth file per batch (never read by the pipeline), as in both NF-e projects.
 * A 2027 data set later, to exercise the rate change and IS.
+
+### 8.1 Volume within the budget (D2: ~20 GB)
+
+Measured on the generator (300 notes, 2026-12-05): **9.0 KB per authorized XML, 2.9 items per note**, zstd -19
+compresses the XML text ~6.3×. Estimate per 1 M notes:
+
+| Part | Estimate |
+|---|---|
+| Raw XML custody (landing) | ~9 GB |
+| Bronze (XML text in Delta, zstd) | ~1.5 GB |
+| Silver, reference, findings, gold | ~1–2 GB |
+| Delta history kept by VACUUM, re-audit versions | ~1–2 GB |
+| **Total** | **~13–15 GB** |
+
+**Sizing:** one synthetic year of **~1 M notes (~2.9 M items, ~2,700 notes per day)**, which leaves headroom inside
+20 GB for re-audits and a 2027 data set. Raw XML lives on the landing disk (`/mnt/hdd1tb/lambda-dump/`), the Delta
+tables on the datalake (~5 GB there). The estimate is confirmed on a pilot batch with `audit.delta_table_stats`
+before the full year is generated, and the budget is checked by a WARN in the pipeline (as the disk checks today).
 
 ---
 
@@ -371,10 +413,12 @@ golden case needs the agent to cite them.
 
 **Open questions for the owner**
 1. ~~NF-e layers in Postgres + dbt or Spark + Delta?~~ Decided: D1 (§5.1).
-2. Data volume of the synthetic year (issuers, notes per day), sized for Spark and for the 320 GB datalake.
-3. Is a taxpayer-facing output (self-regularization notice draft) part of v1, or only the auditor's report?
-4. Which generator is the base: `databricks-nfe-lakehouse` (state view) or `on-premise-nfe` (company view)?
-5. Report language: pt-BR for the end user (proposed), code and docs in English as usual.
+2. ~~Data volume of the synthetic year?~~ Decided: D2, ~20 GB budget → ~1 M notes per year (§8.1).
+3. ~~Taxpayer-facing output in v1?~~ Decided: D3, both sides (§3.1, §5.3).
+4. ~~Which generator is the base?~~ Decided: D4, `databricks-nfe-lakehouse` (§8).
+5. ~~Report language?~~ Decided: D5, pt-BR for everything the end user reads (§5.3).
+
+No open question is left; what remains is the rule interpretation (risk above), settled rule by rule.
 
 ---
 
