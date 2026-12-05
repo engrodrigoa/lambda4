@@ -424,8 +424,8 @@ No open question is left; what remains is the rule interpretation (risk above), 
 
 ## 11. Next step
 
-After this document is accepted: the swimlanes (load, observability, quality, AI/agent, proof), stage by stage, then
-the milestones and the ADRs they require.
+The swimlanes (load, observability, data quality, auditor quality, proof and governance), stage by stage, with the
+milestones and the ADRs they require: [design 0003](0003-nfe-auditor-swimlanes.md).
 
 ## Sources
 
