@@ -69,3 +69,26 @@ def push_task_metrics(*, pipeline: str, task_id: str, layer: str | None, status:
     except Exception as exc:  # noqa: BLE001 - metrics must never break the pipeline
         _log.warning("metrics push failed: %s", exc)
         return False
+
+
+def push_gauges(*, pipeline: str, task_id: str, values: list[tuple[str, str, float, dict[str, str]]]) -> bool:
+    """Extra gauges of a task (name, doc, value, labels), in the same Pushgateway group as its task metrics. pushadd
+    replaces only these names, so the task metrics pushed at the end of the run are kept. Best effort."""
+    s = get_settings()
+    if not s.metrics_enabled or not values:
+        return False
+    try:
+        from prometheus_client import CollectorRegistry, Gauge, pushadd_to_gateway
+
+        reg = CollectorRegistry()
+        gauges: dict[str, Gauge] = {}
+        for name, doc, value, labels in values:
+            if name not in gauges:
+                gauges[name] = Gauge(name, doc, sorted(labels), registry=reg)
+            (gauges[name].labels(**labels) if labels else gauges[name]).set(value)
+        pushadd_to_gateway(s.pushgateway_url, job=JOB, registry=reg,
+                           grouping_key={"pipeline": pipeline, "task": task_id}, timeout=5)
+        return True
+    except Exception as exc:  # noqa: BLE001 - metrics must never break the pipeline
+        _log.warning("metrics push failed: %s", exc)
+        return False

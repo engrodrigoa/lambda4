@@ -385,6 +385,10 @@ compresses the XML text ~6.3×. Estimate per 1 M notes:
 tables on the datalake (~5 GB there). The estimate is confirmed on a pilot batch with `audit.delta_table_stats`
 before the full year is generated, and the budget is checked by a WARN in the pipeline (as the disk checks today).
 
+**Pilot (2026-12-05, milestone 1):** one batch of 2,700 notes with `--sujo` (2,752 files: resends and 30
+cancellations included): custody 25.5 MB, `nfe_bronze.xml_raw` 4.58 MB (one zstd file) -> **9.5 GB and 1.7 GB per
+1 M notes**, within 15 % of the estimate above; the sizing stands.
+
 ---
 
 ## 9. How success is shown
