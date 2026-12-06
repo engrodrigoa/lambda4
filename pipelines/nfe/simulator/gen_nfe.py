@@ -18,7 +18,14 @@ reescrever; a formatação original foi mantida para o diff. Acréscimos, todos 
   * inbox padrão: $LANDING_URI/nfe/inbox/lote_<AAAAMMDDTHHMMSS> (gabarito em $LANDING_URI/nfe/truth);
   * --data-anomaly-rate: anomalias de dados para a quarentena do silver (chave/DV inválido, chave do protocolo
     divergente, cStat != 100, CNPJ do emitente inválido, mesma chave com outro conteúdo, evento sem nota), com sorteio
-    próprio (padrão 0, e o --sujo não liga: as notas e as anomalias originais não mudam).
+    próprio (padrão 0, e o --sujo não liga: as notas e as anomalias originais não mudam);
+  * marco 3, cada opção com o seu sorteio (padrão 0, fora do --sujo; as notas do sorteio original não mudam):
+    --fiscal-anomaly-rate  anomalias FISCAIS, uma por regra do catálogo do auditor (pipelines/nfe/rules/catalog.yml),
+                           em rodízio, no item em que foram plantadas (coluna `item` do gabarito); cada uma dispara só a
+                           sua regra (base, valores e totais recalculados como o ERP faria);
+    --import-rate          notas EXTRAS de importação (CFOP 3102, idDest 3, fornecedor estrangeiro, DI, II na base);
+    --return-rate          notas EXTRAS de devolução de uma nota limpa do próprio lote (itens espelhados), séries
+                           próprias (890 importação, 891 devolução): a numeração do emitente não anda.
 
 Realismo:
   * estrutura validada contra o XSD oficial (leiauteNFe_v4.00 + DFeTiposBasicos_v1.00) — opção --xsd
@@ -53,6 +60,7 @@ import argparse
 import base64
 import csv
 import hashlib
+import itertools
 import json
 import os
 import random
@@ -219,6 +227,8 @@ class Participante:
     cep: str
     ie: str | None
     segmento: str | None = None
+    cpais: str = "1058"      # lambda4: país do endereço (fornecedor estrangeiro da nota de importação)
+    xpais: str = "BRASIL"
 
 
 @dataclass
@@ -315,26 +325,149 @@ TIPOS = {  # natOp, tpNF, finNFe, CFOP (interno, interestadual)
     "venda_ind": ("VENDA PRODUCAO DO ESTABELECIMENTO", "1", "1", ("5101", "6101")),
     "devolucao": ("DEVOLUCAO DE VENDA", "0", "4", ("1202", "2202")),
 }
+# lambda4, marco 3: tipos que o sorteio original nunca escolhe (notas extras, com gerador próprio: as notas não mudam)
+TIPOS_EXTRA = {
+    "importacao": ("COMPRA DE MERCADORIA DO EXTERIOR", "0", "1", ("3102", "3102")),
+}
+
+
+# lambda4, marco 3: anomalias FISCAIS (destino: achados do auditor, ADR 0013 §6). Uma por regra do catálogo
+# (pipelines/nfe/rules/catalog.yml, `anomaly.label`), cada uma feita para disparar só a sua regra: os valores que
+# dependem do campo alterado são recalculados como o ERP do emitente faria (base, valores, totais). Códigos tirados da
+# RTC 1.7.3 (ref_rtc, 2026-12-06):
+#   220001  CST 220, vigente só em 2026-01-01 e só na NF-e ABI       -> fora de vigência em qualquer outra data (A02)
+#   000006  CST 000, vigente, só NFS-e, sem lista de NCM, sem redução  -> não permitido na NF-e (A04)
+#   000003  CST 000, vigente, NF-e sim, Duimp não, sem lista de NCM    -> importação com código fora da Duimp (F01)
+#   84249090  NCM fora da lista do 200038 (insumos agropecuários, redução de 60%) e de toda exceção (B01)
+# B02 (item de anexo fora de vigência) não é plantável: a RTC 1.7.3 não tem item de anexo com vigência encerrada.
+ITEM_DO_DEFEITO = {"cclasstrib_incoerente": 1}   # os defeitos de total são da nota (item vazio)
+SEMENTE_FISCAL = 0xF15C_A1      # xor com a seed das notas: sorteio próprio, as notas não mudam
+SEMENTE_IMPORTACAO = 0x1A90_27
+SEMENTE_DEVOLUCAO = 0xDE70_1F
+SERIE_IMPORTACAO, SERIE_DEVOLUCAO = 890, 891   # séries próprias: a numeração das notas do sorteio original não anda
+NCM_FORA_DA_LISTA = "84249090"
+DEFEITOS_ORIGINAIS = ("cclasstrib_incoerente", "tot_cbs_divergente", "vbc_ibscbs_divergente")   # --defect-rate
+ROTULO_IMPORTACAO, ROTULO_DEVOLUCAO = "cfop_cst_incoerente", "devolucao_divergente"   # só em notas extras
+ELEGIBILIDADE = {   # rótulo -> perfis do item que podem recebê-lo (None = qualquer)
+    "cclasstrib_inexistente": None,
+    "cclasstrib_fora_vigencia": {"normal"},
+    "cclasstrib_nao_nfe": {"normal"},
+    "grupo_cst_incoerente": {"agro_dif"},
+    "ncm_fora_lista": {"agro_red"},
+    "reducao_divergente": {"agro_red"},
+    "aliquota_divergente": {"normal"},
+    "aliquota_efetiva_divergente": {"agro_red"},
+    "vbc_composicao_divergente": {"normal"},
+    "valor_tributo_divergente": None,
+    "vibs_soma_divergente": None,
+    ROTULO_IMPORTACAO: {"normal"},
+    ROTULO_DEVOLUCAO: {"agro_red", "agro_dif"},
+}
+# ordem do rodízio: todas as regras plantáveis aparecem a cada 16 notas sorteadas
+ROTULOS_FISCAIS = ("cclasstrib_inexistente", "cclasstrib_fora_vigencia", "cclasstrib_incoerente", "cclasstrib_nao_nfe",
+                   "grupo_cst_incoerente", "ncm_fora_lista", "reducao_divergente", "aliquota_divergente",
+                   "aliquota_efetiva_divergente", "vbc_composicao_divergente", "valor_tributo_divergente",
+                   "vibs_soma_divergente", "tot_cbs_divergente", "vbc_ibscbs_divergente", ROTULO_IMPORTACAO,
+                   ROTULO_DEVOLUCAO)
+
+
+def elegivel_fiscal(rotulo: str, perfil: str, tipo: str) -> bool:
+    if rotulo == ROTULO_IMPORTACAO and tipo != "importacao":
+        return False
+    if rotulo == ROTULO_DEVOLUCAO and tipo != "devolucao":
+        return False
+    if rotulo not in (ROTULO_IMPORTACAO, ROTULO_DEVOLUCAO) and tipo not in ("venda", "venda_ind"):
+        return False
+    perfis = ELEGIBILIDADE[rotulo]
+    return perfis is None or perfil in perfis
+
+
+def mutacao_classificacao(rotulo: str, cst: str, cclass: str, pred_aliq, pdif):
+    """CST, cClassTrib, redução e diferimento do item que leva a anomalia (os valores seguem o que for declarado)."""
+    if rotulo == "cclasstrib_inexistente":
+        cclass = f"{cst}099"                     # 000099 / 200099 / 515099: não existem na RTC
+    elif rotulo == "cclasstrib_fora_vigencia":
+        cst, cclass = "220", "220001"
+    elif rotulo == "cclasstrib_nao_nfe":
+        cclass = "000006"
+    elif rotulo == ROTULO_IMPORTACAO:
+        cclass = "000003"
+    elif rotulo == "grupo_cst_incoerente":
+        pdif = None                              # CST 515 sem o grupo de diferimento que ele exige
+    elif rotulo == "reducao_divergente":
+        pred_aliq = D(50)                        # a RTC dá 60% para o 200038
+    return cst, cclass, pred_aliq, pdif
+
+
+PAISES = [("1600", "CHINA"), ("2496", "ESTADOS UNIDOS"), ("0230", "ALEMANHA")]
+NOMES_EXT = ["SHANDONG AGRO CHEMICAL CO LTD", "PACIFIC TRADING CORP", "RHEIN INDUSTRIE GMBH", "SHENZHEN TECH CO LTD",
+             "GULF COAST FERTILIZERS INC"]
+RECINTOS = [("PORTO DE SANTOS", "SP"), ("PORTO SECO CENTRO-OESTE ANAPOLIS", "GO"), ("PORTO DE PARANAGUA", "PR")]
+
+
+def fornecedor_estrangeiro(rng: random.Random) -> Participante:
+    cpais, xpais = rng.choice(PAISES)
+    return Participante("idEstrangeiro", "".join(rng.choice(ALNUM) for _ in range(10)), rng.choice(NOMES_EXT),
+                        uf="EX", cmun="9999999", xmun="EXTERIOR", lgr=f"NO {rng.randint(1, 999)} INDUSTRIAL ROAD",
+                        nro=str(rng.randint(1, 9999)), bairro="EXTERIOR", cep=None, ie=None, cpais=cpais, xpais=xpais)
+
+
+def nova_di(rng: random.Random, dt: datetime, dest: Participante) -> dict:
+    """Declaração de importação da nota (uma por nota; cada item é uma adição)."""
+    ddi = (dt - timedelta(days=rng.randint(3, 20))).date()
+    local, uf = rng.choice(RECINTOS)
+    return {"nDI": f"26BR{rng.randint(10**9, 10**10 - 1)}", "dDI": ddi.isoformat(), "xLocDesemb": local,
+            "UFDesemb": uf, "dDesemb": (ddi + timedelta(days=rng.randint(1, 3))).isoformat(),
+            "vAFRMM": fmt(D(rng.randint(200, 4000))), "cExportador": dest.doc, "cFabricante": dest.doc}
+
+
+def declaracao_importacao(prod, di: dict, n_item: int) -> None:
+    g = sub(prod, "DI")
+    subs(g, [("nDI", di["nDI"]), ("dDI", di["dDI"]), ("xLocDesemb", di["xLocDesemb"]), ("UFDesemb", di["UFDesemb"]),
+             ("dDesemb", di["dDesemb"]), ("tpViaTransp", "1"), ("vAFRMM", di["vAFRMM"]), ("tpIntermedio", "1"),
+             ("cExportador", di["cExportador"])])
+    subs(sub(g, "adi"), [("nAdicao", "1"), ("nSeqAdic", n_item), ("cFabricante", di["cFabricante"])])
 
 
 def _endereco_xml(parent, tag, p: Participante):
     e = sub(parent, tag)
     subs(e, [("xLgr", p.lgr), ("nro", p.nro), ("xBairro", p.bairro), ("cMun", p.cmun), ("xMun", p.xmun),
-             ("UF", p.uf), ("CEP", p.cep), ("cPais", "1058"), ("xPais", "BRASIL")])
+             ("UF", p.uf), ("CEP", p.cep), ("cPais", p.cpais), ("xPais", p.xpais)])
 
 
-def gerar_nota(rng: random.Random, cad: Cadastro, dt: datetime, args, defeito: str = ""):
-    contrib = cad.emitente(rng)
+def gerar_nota(rng: random.Random, cad: Cadastro, dt: datetime, args, defeito: str = "", *, tipo: str | None = None,
+               fiscal: str | None = None, info: dict | None = None, emitente: Contribuinte | None = None,
+               destinatario: Participante | None = None, ref: dict | None = None, serie: int | None = None):
+    """Uma NF-e. lambda4 (marco 3): os parâmetros nomeados servem às notas extras (importação, devolução de nota do
+    lote), cada uma com o seu gerador aleatório, e às anomalias fiscais; sem eles a nota é a do original, byte a byte.
+      tipo          força o tipo (sem ele, o sorteio original)
+      fiscal        rótulo de anomalia fiscal (ANOMALIAS_FISCAIS): aplicado ao primeiro item elegível
+      info          dict de saída: itens gerados, item que levou a anomalia, contribuinte usado
+      emitente, destinatario, ref   devolução de uma nota do lote: mesmo emitente e destinatário, itens espelhados
+      serie         série própria das notas extras: a numeração do emitente (prox_nnf) não anda
+    """
+    info = {} if info is None else info
+    contrib = emitente or cad.emitente(rng)
+    if serie is not None:
+        contrib = replace(contrib, serie=serie, prox_nnf=info.get("prox_nnf", contrib.prox_nnf))
     emit = contrib.em(dt.date())
-    dest = cad.destinatario(rng, emit)
-    tipo = rng.choices(list(TIPOS), weights=[55, 30 if emit.segmento == "agro_insumos" else 5, 10])[0]
-    natop, tpnf, finnfe, cfops = TIPOS[tipo]
-    interestadual = emit.uf != dest.uf
+    if destinatario is not None:
+        dest = destinatario
+    elif tipo == "importacao":
+        dest = fornecedor_estrangeiro(rng)
+    else:
+        dest = cad.destinatario(rng, emit)
+    if tipo is None:
+        tipo = rng.choices(list(TIPOS), weights=[55, 30 if emit.segmento == "agro_insumos" else 5, 10])[0]
+    natop, tpnf, finnfe, cfops = TIPOS.get(tipo) or TIPOS_EXTRA[tipo]
+    importacao = tipo == "importacao"
+    interestadual = emit.uf != dest.uf and not importacao
     consumidor_final = dest.tipo == "CPF" and not dest.ie
     perfil_dec = rng.choice([2, 4])        # emissores variam casas decimais de alíquota
     zero_curto = rng.random() < 0.2        # alguns escrevem "0" em vez de "0.00" nos totais
 
     contrib.prox_nnf += rng.randint(1, 3)
+    info["prox_nnf"] = contrib.prox_nnf
     nnf = contrib.prox_nnf % 999_999_999 or 1
     cnf = f"{rng.randint(0, 99_999_999):08d}"
     cuf = UFS[emit.uf][0]
@@ -346,13 +479,17 @@ def gerar_nota(rng: random.Random, cad: Cadastro, dt: datetime, args, defeito: s
 
     ide = sub(inf, "ide")
     subs(ide, [("cUF", cuf), ("cNF", cnf), ("natOp", natop), ("mod", "55"), ("serie", contrib.serie), ("nNF", nnf),
-               ("dhEmi", dh), ("dhSaiEnt", dh), ("tpNF", tpnf), ("idDest", "2" if interestadual else "1"),
+               ("dhEmi", dh), ("dhSaiEnt", dh), ("tpNF", tpnf),
+               ("idDest", "3" if importacao else "2" if interestadual else "1"),
                ("cMunFG", emit.cmun), ("tpImp", "1"), ("tpEmis", "1"), ("cDV", chave[-1]), ("tpAmb", "2"),
                ("finNFe", finnfe), ("indFinal", "1" if consumidor_final else "0"),
                ("indPres", "2" if emit.segmento == "varejo_eletro" else rng.choice(["1", "9"])),
                ("indIntermed", "0"), ("procEmi", "0"), ("verProc", rng.choice(SISTEMAS))])
     ref_chave = None
-    if tipo == "devolucao":
+    if tipo == "devolucao" and ref is not None:      # lambda4: devolução de uma nota que existe no lote
+        ref_chave = ref["chave"]
+        sub(sub(ide, "NFref"), "refNFe", ref_chave)
+    elif tipo == "devolucao":
         dt_ref = dt - timedelta(days=rng.randint(5, 60))
         ref_chave = monta_chave(cuf, dt_ref, emit.doc, contrib.serie, max(1, nnf - rng.randint(10, 500)),
                                 f"{rng.randint(0, 99_999_999):08d}")
@@ -370,14 +507,36 @@ def gerar_nota(rng: random.Random, cad: Cadastro, dt: datetime, args, defeito: s
     cfop = cfops[1] if interestadual else cfops[0]
     tot = {k: D(0) for k in ["vBC", "vICMS", "vICMSDeson", "vProd", "vIPI", "vPIS", "vCOFINS", "vIS",
                              "vBCIBSCBS", "vIBSUF", "vIBSMun", "vCBS", "vDifUF", "vDifMun", "vDifCBS",
-                             "vDevUF", "vDevMun", "vDevCBS"]}
+                             "vDevUF", "vDevMun", "vDevCBS", "vII", "vIBSItens"]}
     linhas = []
     catalogo = CATALOGO[emit.segmento]
-    n_itens = rng.choices([1, 2, 3, 4, 5, 8, 15], weights=[35, 20, 15, 10, 10, 6, 4])[0]
+    n_itens = len(ref["itens"]) if ref is not None else \
+        rng.choices([1, 2, 3, 4, 5, 8, 15], weights=[35, 20, 15, 10, 10, 6, 4])[0]
+    info["itens"], info["contrib"], info["dest"], info["tipo"] = [], contrib, dest, tipo
+    rotulos = [fiscal] if isinstance(fiscal, str) else list(fiscal or [])
+    di = nova_di(rng, dt, dest) if importacao else None
     for n in range(1, n_itens + 1):
-        xprod, ncm, ucom, (lo, hi), perfil = rng.choice(catalogo)
-        qtd = q(D(rng.uniform(1, 40)), 4) if ucom == "TO" else D(rng.randint(1, 60))
-        vun = q(D(rng.uniform(lo, hi)), 10)
+        if ref is not None:                             # devolução: o item da nota original, mesma quantidade
+            it = ref["itens"][n - 1]
+            xprod, ncm, ucom, (lo, hi), perfil, qtd, vun = (it["xprod"], it["ncm"], it["ucom"], it["faixa"],
+                                                            it["perfil"], it["qtd"], it["vun"])
+        else:
+            xprod, ncm, ucom, (lo, hi), perfil = rng.choice(catalogo)
+            qtd = q(D(rng.uniform(1, 40)), 4) if ucom == "TO" else D(rng.randint(1, 60))
+            vun = q(D(rng.uniform(lo, hi)), 10)
+        info["itens"].append({"xprod": xprod, "ncm": ncm, "ucom": ucom, "faixa": (lo, hi), "perfil": perfil,
+                              "qtd": qtd, "vun": vun})
+        # lambda4: o primeiro item elegível leva a primeira anomalia fiscal pendente que lhe cabe (uma por nota)
+        rotulo = None if "fiscal_item" in info else \
+            next((r for r in rotulos if elegivel_fiscal(r, perfil, tipo)), None)
+        alvo = rotulo is not None
+        if alvo:
+            fiscal = rotulo
+            info["fiscal_item"], info["fiscal"] = n, rotulo
+            if fiscal == "ncm_fora_lista":
+                ncm = NCM_FORA_DA_LISTA
+            elif fiscal == "devolucao_divergente":
+                perfil = "normal"                       # devolvido com outra classificação que a da nota original
         vprod = q(qtd * vun)
 
         det = sub(inf, "det", nItem=n)
@@ -388,6 +547,8 @@ def gerar_nota(rng: random.Random, cad: Cadastro, dt: datetime, args, defeito: s
                  ("CFOP", cfop), ("uCom", ucom), ("qCom", fmt(qtd, 4)), ("vUnCom", fmt(vun, 10)),
                  ("vProd", fmt(vprod)), ("cEANTrib", ean), ("uTrib", ucom), ("qTrib", fmt(qtd, 4)),
                  ("vUnTrib", fmt(vun, 10)), ("indTot", "1")])
+        if importacao:
+            declaracao_importacao(p, di, n)
         imp = sub(det, "imposto")
 
         # ICMS
@@ -421,6 +582,11 @@ def gerar_nota(rng: random.Random, cad: Cadastro, dt: datetime, args, defeito: s
         else:
             sub(sub(ipi, "IPINT"), "CST", "53" if tpnf == "1" else "03")
 
+        vii = D(0)
+        if importacao:                                  # lambda4: imposto de importação (base = valor aduaneiro)
+            vii = q(vprod * rng.choice([D("0"), D("0.08"), D("0.14"), D("0.18")]))
+            subs(sub(imp, "II"), [("vBC", fmt(vprod)), ("vDespAdu", "0.00"), ("vII", fmt(vii)), ("vIOF", "0.00")])
+
         # PIS/COFINS (base sem ICMS)
         vpis = vcof = D(0)
         for trib, aliq in (("PIS", D("1.65")), ("COFINS", D("7.60"))):
@@ -450,7 +616,9 @@ def gerar_nota(rng: random.Random, cad: Cadastro, dt: datetime, args, defeito: s
                                   ("pIS", fmt(10, 4)), ("vIS", fmt(vis))])
 
         # IBS / CBS
-        vbc = vprod - vicms - vpis - vcof
+        vbc = vprod + vii - vicms - vpis - vcof          # lambda4: + vII (UB16-10; zero fora da importação)
+        if alvo and fiscal == "vbc_composicao_divergente":
+            vbc = vprod + vii - vicms                    # esquece de excluir PIS e COFINS da base
         if perfil == "agro_dif":
             cst, cclass, pred_aliq, pdif = "515", "515001", D(60), D(100)
         elif perfil == "agro_red":
@@ -459,6 +627,8 @@ def gerar_nota(rng: random.Random, cad: Cadastro, dt: datetime, args, defeito: s
             cst, cclass, pred_aliq, pdif = "000", "000001", None, None
         if defeito == "cclasstrib_incoerente" and n == 1:
             cclass = {"000": "200038", "200": "000001", "515": "200038"}[cst]
+        if alvo:
+            cst, cclass, pred_aliq, pdif = mutacao_classificacao(fiscal, cst, cclass, pred_aliq, pdif)
         devol = tipo == "devolucao"
 
         ibs = sub(imp, "IBSCBS")
@@ -470,10 +640,18 @@ def gerar_nota(rng: random.Random, cad: Cadastro, dt: datetime, args, defeito: s
                                              ("gIBSMun", "pIBSMun", "vIBSMun", P_IBSMUN, "Mun"),
                                              ("gCBS", "pCBS", "vCBS", P_CBS, "CBS")):
             if grp == "gCBS":
-                sub(gi, "vIBS", fmt(valores["vIBSUF"] + valores["vIBSMun"]))
+                vibs_item = valores["vIBSUF"] + valores["vIBSMun"]
+                if alvo and fiscal == "vibs_soma_divergente":
+                    vibs_item += D("0.05")                   # vIBS do item diferente de UF + município
+                tot["vIBSItens"] += vibs_item
+                sub(gi, "vIBS", fmt(vibs_item))
             g = sub(gi, grp)
+            if alvo and fiscal == "aliquota_divergente" and grp == "gCBS":
+                aliq = D("0.95")                         # alíquota da CBS fora da de referência (0,9 em 2026)
             sub(g, tag_p, fmt(aliq, perfil_dec))
             p_efet = q(aliq * (1 - pred_aliq / 100), 4) if pred_aliq is not None else aliq
+            if alvo and fiscal == "aliquota_efetiva_divergente" and grp == "gCBS":
+                p_efet += D("0.01")                      # alíquota efetiva declarada errada; valores calculados com ela
             bruto = q(vbc * p_efet / 100)
             valor, vdif, vdev = bruto, D(0), D(0)
             if pdif is not None:
@@ -485,6 +663,8 @@ def gerar_nota(rng: random.Random, cad: Cadastro, dt: datetime, args, defeito: s
                 sub(sub(g, "gDevTrib"), "vDevTrib", fmt(vdev))
             if pred_aliq is not None:
                 subs(sub(g, "gRed"), [("pRedAliq", fmt(pred_aliq, perfil_dec)), ("pAliqEfet", fmt(p_efet, perfil_dec))])
+            if alvo and fiscal == "valor_tributo_divergente" and grp == "gCBS":
+                valor += D("0.37")                       # vCBS do item diferente de base x alíquota
             sub(g, tag_v, fmt(valor))
             valores[tag_v] = valor
             tot[f"vDif{suf}"] += vdif
@@ -500,11 +680,11 @@ def gerar_nota(rng: random.Random, cad: Cadastro, dt: datetime, args, defeito: s
 
         for k, v in (("vBC", vbc_icms), ("vICMS", vicms), ("vICMSDeson", vdeson), ("vProd", vprod), ("vIPI", vipi),
                      ("vPIS", vpis), ("vCOFINS", vcof), ("vIS", vis), ("vBCIBSCBS", vbc), ("vIBSUF", valores["vIBSUF"]),
-                     ("vIBSMun", valores["vIBSMun"]), ("vCBS", valores["vCBS"])):
+                     ("vIBSMun", valores["vIBSMun"]), ("vCBS", valores["vCBS"]), ("vII", vii)):
             tot[k] += v
         linhas.append((n, ncm, cst, cclass, vprod, vbc, valores["vCBS"]))
 
-    vnf = tot["vProd"] + tot["vIPI"]
+    vnf = tot["vProd"] + tot["vIPI"] + tot["vII"]
     if defeito == "tot_cbs_divergente":
         tot["vCBS"] += D("0.05")
     elif defeito == "vbc_ibscbs_divergente":
@@ -515,7 +695,7 @@ def gerar_nota(rng: random.Random, cad: Cadastro, dt: datetime, args, defeito: s
     subs(sub(total, "ICMSTot"),
          [("vBC", fmt(tot["vBC"])), ("vICMS", fmt(tot["vICMS"])), ("vICMSDeson", fmt(tot["vICMSDeson"])),
           ("vFCP", "0.00"), ("vBCST", "0.00"), ("vST", "0.00"), ("vFCPST", "0.00"), ("vFCPSTRet", "0.00"),
-          ("vProd", fmt(tot["vProd"])), ("vFrete", "0.00"), ("vSeg", "0.00"), ("vDesc", "0.00"), ("vII", "0.00"),
+          ("vProd", fmt(tot["vProd"])), ("vFrete", "0.00"), ("vSeg", "0.00"), ("vDesc", "0.00"), ("vII", fmt(tot["vII"])),
           ("vIPI", fmt(tot["vIPI"])), ("vIPIDevol", "0.00"), ("vPIS", fmt(tot["vPIS"])),
           ("vCOFINS", fmt(tot["vCOFINS"])), ("vOutro", "0.00"), ("vNF", fmt(vnf))])
     if args.com_is:
@@ -525,7 +705,7 @@ def gerar_nota(rng: random.Random, cad: Cadastro, dt: datetime, args, defeito: s
     gibs = sub(it, "gIBS")
     for grp, suf, tag_v in (("gIBSUF", "UF", "vIBSUF"), ("gIBSMun", "Mun", "vIBSMun")):
         subs(sub(gibs, grp), [("vDif", z(tot[f"vDif{suf}"])), ("vDevTrib", z(tot[f"vDev{suf}"])), (tag_v, fmt(tot[tag_v]))])
-    subs(gibs, [("vIBS", fmt(tot["vIBSUF"] + tot["vIBSMun"])), ("vCredPres", z(0)), ("vCredPresCondSus", z(0))])
+    subs(gibs, [("vIBS", fmt(tot["vIBSItens"])), ("vCredPres", z(0)), ("vCredPresCondSus", z(0))])
     subs(sub(it, "gCBS"), [("vDif", z(tot["vDifCBS"])), ("vDevTrib", z(tot["vDevCBS"])), ("vCBS", fmt(tot["vCBS"])),
                            ("vCredPres", z(0)), ("vCredPresCondSus", z(0))])
     if rng.random() < 0.7:
@@ -606,7 +786,7 @@ def escrever_atomico(destino: Path, conteudo: str) -> None:
 
 # ------------------------------------------------------------------------------ lambda4: eventos e controle v2
 CONTRATO_CONTROLE = 2
-VERSAO_GERADOR = "lambda4-2"
+VERSAO_GERADOR = "lambda4-3"
 SEMENTE_EVENTOS = 0x5EED_E7  # xor com a seed das notas: eventos têm o próprio sorteio, as notas não mudam
 
 
@@ -764,6 +944,13 @@ def main():
                     help="fração de notas canceladas no próprio lote (procEventoNFe 110111; padrão 0, --sujo 1%%)")
     ap.add_argument("--data-anomaly-rate", type=float, default=0.0,
                     help="fração de notas com uma anomalia de dados (quarentena do silver; padrão 0, fora do --sujo)")
+    ap.add_argument("--fiscal-anomaly-rate", type=float, default=0.0,
+                    help="fração de notas com uma anomalia FISCAL, uma por regra do catálogo em rodízio (achados do "
+                         "auditor; padrão 0, fora do --sujo)")
+    ap.add_argument("--import-rate", type=float, default=0.0,
+                    help="notas EXTRAS de importação (CFOP 3102, DI, II) por nota do lote (padrão 0)")
+    ap.add_argument("--return-rate", type=float, default=0.0,
+                    help="notas EXTRAS de devolução de uma nota do próprio lote, itens espelhados (padrão 0)")
     ap.add_argument("--truth-dir", type=Path,
                     help="gabarito em <truth-dir>/<batch_id>.csv (padrão: $LANDING_URI/nfe/truth quando --inbox "
                          "não é dado)")
@@ -812,6 +999,55 @@ def main():
     def registrar(caminho: Path) -> None:
         lista_arquivos.append({"nome": caminho.name, "bytes": caminho.stat().st_size,
                                "sha256": sha256_arquivo(caminho)})
+
+    # lambda4, marco 3: anomalias fiscais e notas extras (importação, devolução de nota do lote)
+    rng_fis = random.Random(a.seed ^ SEMENTE_FISCAL)
+    rng_imp = random.Random(a.seed ^ SEMENTE_IMPORTACAO)
+    rng_dev = random.Random(a.seed ^ SEMENTE_DEVOLUCAO)
+    rodizio = itertools.cycle(ROTULOS_FISCAIS)
+    pendentes: list[str] = []
+    originais: list[dict] = []
+    numeracao_extra: dict[tuple[str, int], int] = {}
+    extras_notas = [0]
+
+    def nota_extra(tipo: str, rng_x: random.Random, dt_base: datetime, lote: int, cont: dict) -> None:
+        nonlocal escritos, soma_vnf
+        rotulo = ROTULO_IMPORTACAO if tipo == "importacao" else ROTULO_DEVOLUCAO
+        quer = rotulo in pendentes
+        kw: dict = {}
+        if tipo == "importacao":
+            contrib = cad.emitente(rng_x)
+            while contrib.em(dt_base.date()).uf != "GO":   # perspectiva SEFAZ-GO: o importador é de GO
+                contrib = cad.emitente(rng_x)
+            dt_x, serie_x = dt_base, SERIE_IMPORTACAO
+        else:
+            cands = [o for o in originais if any(i["perfil"] != "normal" for i in o["itens"])] if quer else []
+            o = rng_x.choice(cands or originais)
+            quer = quer and bool(cands)
+            fim_janela = datetime.combine(a.data_fim, datetime.max.time().replace(microsecond=0)) if a.data_fim \
+                else o["dt"] + timedelta(days=15)
+            dt_x = min(o["dt"] + timedelta(days=rng_x.randint(1, 15), seconds=rng_x.randint(0, 86399)), fim_janela)
+            if dt_x <= o["dt"]:
+                dt_x = o["dt"] + timedelta(seconds=1)
+            contrib, serie_x = o["contrib"], SERIE_DEVOLUCAO
+            kw = {"destinatario": o["dest"], "ref": o}
+        chave_n = (contrib.base.doc, serie_x)
+        info_x = {"prox_nnf": numeracao_extra.get(chave_n, 0)}
+        chave_x, root_x, nfe_x, _ = gerar_nota(rng_x, cad, dt_x, a, tipo=tipo, fiscal=[rotulo] if quer else None,
+                                               info=info_x, emitente=contrib, serie=serie_x, **kw)
+        numeracao_extra[chave_n] = info_x["prox_nnf"]
+        arquivo_x = a.inbox / f"{chave_x}-{'procNFe' if not a.sem_protocolo else 'nfe'}.xml"
+        escrever_atomico(arquivo_x, serializar(root_x))
+        escritos += 1
+        extras_notas[0] += 1
+        registrar(arquivo_x)
+        soma_vnf += D(_texto(nfe_x, "n:infNFe/n:total/n:ICMSTot/n:vNF") or "0")
+        dh_emi.append(dt_x)
+        cont[tipo] = cont.get(tipo, 0) + 1
+        if "fiscal_item" in info_x:
+            manifesto.append((lote, arquivo_x.name, chave_x, rotulo, info_x["fiscal_item"]))
+            pendentes.remove(rotulo)
+            cont["fiscal"] = cont.get("fiscal", 0) + 1
     for lote in range(1, a.lotes + 1):
         agora = datetime.now().replace(microsecond=0)
         ini = datetime.combine(a.data_ini, datetime.min.time()) if a.data_ini else agora - timedelta(days=1)
@@ -822,7 +1058,20 @@ def main():
             dt = ini + timedelta(seconds=rng.randint(0, janela))
             defeito = rng.choice(["tot_cbs_divergente", "vbc_ibscbs_divergente", "cclasstrib_incoerente"]) \
                 if rng.random() < a.defect_rate else ""
-            chave, root, nfe, _ = gerar_nota(rng, cad, dt, a, defeito)
+            # lambda4: anomalia fiscal, sorteio próprio. O rótulo sorteado fica pendente até uma nota ter item que
+            # lhe caiba; os três defeitos do original entram pelo mesmo caminho do --defect-rate (`defeito`)
+            if a.fiscal_anomaly_rate and rng_fis.random() < a.fiscal_anomaly_rate:
+                pendentes.append(next(rodizio))
+            info, fiscal_aplicado, defeito_fiscal = {}, None, ""
+            if pendentes and not defeito:
+                defeito_fiscal = next((r for r in pendentes if r in DEFEITOS_ORIGINAIS), "")
+            de_item = [] if defeito or defeito_fiscal else \
+                [r for r in pendentes if r not in DEFEITOS_ORIGINAIS + (ROTULO_IMPORTACAO, ROTULO_DEVOLUCAO)]
+            chave, root, nfe, _ = gerar_nota(rng, cad, dt, a, defeito or defeito_fiscal, fiscal=de_item, info=info)
+            if defeito_fiscal:
+                fiscal_aplicado = (defeito_fiscal, ITEM_DO_DEFEITO.get(defeito_fiscal, ""))
+            elif "fiscal_item" in info:
+                fiscal_aplicado = (info["fiscal"], info["fiscal_item"])
             if schema is not None and not defeito:
                 from lxml import etree
                 if not schema.validate(etree.fromstring(serializar(nfe).encode())):
@@ -833,17 +1082,17 @@ def main():
             corrompido = rng.random() < a.corrupt_rate
             if corrompido:
                 xml = xml[: rng.randint(200, len(xml) // 2)]           # truncado no transporte
-                manifesto.append((lote, arquivo.name, chave, "xml_corrompido"))
+                manifesto.append((lote, arquivo.name, chave, "xml_corrompido", ""))
                 cont["corrompido"] += 1
-            cancelar = bool(a.cancel_rate and not a.sem_protocolo and not corrompido
+            cancelar = bool(a.cancel_rate and not a.sem_protocolo and not corrompido and not fiscal_aplicado
                             and rng_ev.random() < a.cancel_rate)
-            extras, chave_gabarito = [], chave
+            extras, chave_gabarito, tipo_dados = [], chave, None
             if (a.data_anomaly_rate and not a.sem_protocolo and not corrompido and not cancelar and not defeito
-                    and rng_dados.random() < a.data_anomaly_rate):
+                    and not fiscal_aplicado and rng_dados.random() < a.data_anomaly_rate):
                 tipo_dados = rng_dados.choice(ANOMALIAS_DADOS)
                 arquivo, xml, rotulo, extras = anomalia_dados(rng_dados, tipo_dados, xml, chave, root, dt, arquivo)
                 if rotulo:
-                    manifesto.append((lote, arquivo.name, rotulo, tipo_dados))
+                    manifesto.append((lote, arquivo.name, rotulo, tipo_dados, ""))
                     chave_gabarito = rotulo           # o reenvio desta nota leva a mesma chave (inválida) no gabarito
                 cont["dados"] = cont.get("dados", 0) + 1
             escrever_atomico(arquivo, xml)
@@ -855,27 +1104,42 @@ def main():
                 escrever_atomico(caminho, conteudo_extra)
                 escritos += 1
                 registrar(caminho)
-                manifesto.append((lote, caminho.name, chave_extra, tipo_extra))
+                manifesto.append((lote, caminho.name, chave_extra, tipo_extra, ""))
             if cancelar:
                 ev = a.inbox / f"{chave}_110111_01-procEventoNFe.xml"
                 escrever_atomico(ev, serializar(gerar_cancelamento(rng_ev, root, chave, dt)))
                 escritos += 1
                 registrar(ev)
-                manifesto.append((lote, ev.name, chave, "cancelada"))
+                manifesto.append((lote, ev.name, chave, "cancelada", ""))
             if defeito:
-                manifesto.append((lote, arquivo.name, chave, defeito))
+                manifesto.append((lote, arquivo.name, chave, defeito, ITEM_DO_DEFEITO.get(defeito, "")))
                 cont["defeito"] += 1
+            if fiscal_aplicado:
+                rotulo_f, item_f = fiscal_aplicado
+                manifesto.append((lote, arquivo.name, chave, rotulo_f, item_f))
+                pendentes.remove(rotulo_f)
+                cont["fiscal"] = cont.get("fiscal", 0) + 1
+            elif (info.get("tipo") in ("venda", "venda_ind") and not corrompido and not cancelar
+                  and tipo_dados is None and not defeito):
+                originais.append({"chave": chave, "dt": dt, "contrib": info["contrib"], "dest": info["dest"],
+                                  "itens": info["itens"]})   # nota limpa que uma devolução extra pode referenciar
             if rng.random() < a.dup_rate:                               # reenvio do mesmo documento
                 dup = a.inbox / f"{chave}-{sufixo}-reenvio{rng.randint(1, 9)}.xml"
                 escrever_atomico(dup, xml)
                 escritos += 1
                 registrar(dup)
-                manifesto.append((lote, dup.name, chave_gabarito, "duplicada"))
+                manifesto.append((lote, dup.name, chave_gabarito, "duplicada", ""))
                 cont["dup"] += 1
             cont["ok"] += 1
+            # lambda4: notas extras, cada tipo com o seu sorteio (as notas do sorteio original não mudam)
+            if a.import_rate and rng_imp.random() < a.import_rate:
+                nota_extra("importacao", rng_imp, dt, lote, cont)
+            if a.return_rate and originais and rng_dev.random() < a.return_rate:
+                nota_extra("devolucao", rng_dev, dt, lote, cont)
         print(f"lote {lote}/{a.lotes}: {cont['ok']} notas -> {a.inbox} "
               f"(defeitos={cont['defeito']} dup={cont['dup']} corrompidos={cont['corrompido']}"
-              + (f" dados={cont['dados']}" if "dados" in cont else "") + ")", flush=True)
+              + "".join(f" {k}={cont[k]}" for k in ("dados", "fiscal", "importacao", "devolucao") if k in cont)
+              + (f" fiscais pendentes={len(pendentes)}" if pendentes else "") + ")", flush=True)
         if lote < a.lotes and a.intervalo:
             time.sleep(a.intervalo)
 
@@ -883,11 +1147,11 @@ def main():
         with open(a.manifesto, "w", newline="", encoding="utf-8") as f:
             w = csv.writer(f)
             w.writerow(["lote", "arquivo", "chave", "anomalia"])
-            w.writerows(manifesto)
+            w.writerows(m[:4] for m in manifesto)       # o manifesto do original fica com as suas 4 colunas
 
     # Arquivo de controle (trailer): a origem declara quantos arquivos enviou. A ctrl_lote compara com o Volume
     # e acusa INCOMPLETO se o upload parar no meio. Escrito por último: só existe se a geração terminou.
-    controle = {"lote": a.inbox.name, "arquivos": escritos, "notas": a.n * a.lotes, "seed": a.seed,
+    controle = {"lote": a.inbox.name, "arquivos": escritos, "notas": a.n * a.lotes + extras_notas[0], "seed": a.seed,
                 "gerado_em": datetime.now().replace(microsecond=0).isoformat(),
                 # lambda4, contrato 2: o que a origem declara, arquivo por arquivo
                 "contrato": CONTRATO_CONTROLE, "versao_gerador": VERSAO_GERADOR, "soma_vnf": fmt(soma_vnf),
@@ -903,7 +1167,7 @@ def main():
         destino = a.truth_dir / f"{batch_id(a.inbox.name, conteudo.encode('utf-8'))}.csv"
         with open(destino, "w", newline="", encoding="utf-8") as f:
             w = csv.writer(f)
-            w.writerow(["lote", "arquivo", "chave", "anomalia"])
+            w.writerow(["lote", "arquivo", "chave", "anomalia", "item"])   # item: nItem da anomalia fiscal
             w.writerows(manifesto)
         print(f"gabarito: {destino} ({len(manifesto)} linhas)")
 

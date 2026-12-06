@@ -187,3 +187,37 @@ Each label marks the (file, item) it was planted on.
 * **Review queue (ADR 0016):** syncs current findings by `finding_id` and follows `superseded_by`.
 * **Reports:** the report and the fact pack (ADR 0015) cite `finding_id`, `rule_id` + version, `rtc_sha` and
   `law_version`.
+
+## Amendment (2026-12-06, milestone 3b: the ground truth as built)
+
+* **One fiscal anomaly per catalog rule.** `gen_nfe.py --fiscal-anomaly-rate` plants 16 labels, in rotation:
+  * the 17 L0/L1 rules except B02;
+  * B02 is not plantable on RTC 1.7.3, because no annex item has an end of validity. Its catalog anomaly stays
+    `planned` with that note, and 3c tests it on a synthetic reference.
+
+  Each label goes on the first item it fits (by the item's fiscal profile), at most one per note. Its own random
+  generator keeps every other note byte-identical to a run without the option (tested).
+* **The truth file gains a column `item`** (`nItem`). It is empty for the note-level labels (E01, E02) and for the
+  data anomalies. `--manifesto` keeps the original four columns.
+* **Each anomaly is built to fail only its rule.** The values that depend on the changed field are recomputed as the
+  issuer's system would: a wrong rate gives amounts at that rate, a wrong base gives amounts and totals on that base.
+  * **The exception is A03.** Planted by the original generator (`cclasstrib_incoerente`), it swaps the code but not
+    the item, so B01 and C01 also fail on it.
+  * **3c's rule:** the rules that read the classification are not judged on an item whose classification fails A01,
+    A02 or A03. A rule cannot judge an item against a classification already known to be wrong.
+* **The expected `authorizer_gap` is not written in the truth.** The gate derives it from the catalog (`nt_refs`
+  with relation `same`, `since` ≤ `dhEmi`, model 55), so the generator never needs to know the catalog.
+* **Extra notes:**
+  * `--import-rate` writes inbound import notes: CFOP 3102, `idDest` 3, a GO importer, a foreign supplier, a DI with
+    one addition per item, and II in the IBS/CBS base. F01 is planted on them.
+  * `--return-rate` writes returns of a clean note of the same batch, with mirrored items (same issuer and
+    recipient, later date). F02 is planted on them, and the clean returns are the negatives F02 must not flag.
+  * Both use their own series (890, 891), so the issuer's numbering does not move.
+* **Codes taken from RTC 1.7.3:**
+  * A01 uses `<CST>099`;
+  * A02 uses `220001`, valid only on 2026-01-01;
+  * A04 uses `000006`, NFS-e only;
+  * F01 uses `000003`, NF-e yes, Duimp no;
+  * B01 uses NCM 84249090, outside the `200038` list.
+
+  A new RTC release that changes one of them shows up as a gate failure in 3c, not as a silent pass.

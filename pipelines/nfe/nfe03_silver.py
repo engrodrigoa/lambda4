@@ -95,7 +95,10 @@ def ensure_status_view(spark) -> None:
 
 def write_batch(spark, table: str, df, predicate: str) -> None:
     ensure_table(spark, table, df.schema)
-    df.write.format("delta").mode("overwrite").option("replaceWhere", predicate).saveAsTable(table)
+    # mergeSchema: the contract grows by adding columns (milestone 3: v_ii and the base terms); rows of batches loaded
+    # before keep NULL in them until their batch is reloaded
+    (df.write.format("delta").mode("overwrite").option("replaceWhere", predicate).option("mergeSchema", "true")
+       .saveAsTable(table))
 
 
 # ------------------------------------------------------------------------------------------------- classification

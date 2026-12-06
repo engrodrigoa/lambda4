@@ -43,7 +43,7 @@ REASON_STAGE = {"nao_utf8": "decode", "raiz_desconhecida": "parse", "xml_corromp
                 "evento_sem_nota": "link"}
 
 # XML nodes that repeat (parsed as arrays even when a document has only one)
-ARRAY_NODES = {f"{PREFIX}.det", f"{PREFIX}.ide.NFref"}
+ARRAY_NODES = {f"{PREFIX}.det", f"{PREFIX}.ide.NFref", f"{PREFIX}.det.prod.DI"}
 
 TYPES = {
     "s": "string", "i": "int", "l": "bigint", "d2": "decimal(15,2)", "d3": "decimal(15,3)", "d4": "decimal(15,4)",
@@ -91,6 +91,8 @@ NOTA_COLUMNS: list[tuple[str, Any, str]] = [
     ("dest_uf", f"{N}.dest.enderDest.UF", "s"),
     ("dest_cod_municipio", f"{N}.dest.enderDest.cMun", "s"),
     ("dest_municipio", f"{N}.dest.enderDest.xMun", "s"),
+    ("dest_id_estrangeiro", f"{N}.dest.idEstrangeiro", "s"),     # milestone 3: foreign supplier of an import
+    ("dest_cod_pais", f"{N}.dest.enderDest.cPais", "s"),
     ("v_bc_icms", f"{TOT}.ICMSTot.vBC", "d2"),
     ("v_icms", f"{TOT}.ICMSTot.vICMS", "d2"),
     ("v_icms_deson", f"{TOT}.ICMSTot.vICMSDeson", "d2"),
@@ -98,6 +100,8 @@ NOTA_COLUMNS: list[tuple[str, Any, str]] = [
     ("v_frete", f"{TOT}.ICMSTot.vFrete", "d2"),
     ("v_seg", f"{TOT}.ICMSTot.vSeg", "d2"),
     ("v_desc", f"{TOT}.ICMSTot.vDesc", "d2"),
+    ("v_ii", f"{TOT}.ICMSTot.vII", "d2"),                        # milestone 3: import tax (rule D01)
+    ("v_fcp", f"{TOT}.ICMSTot.vFCP", "d2"),
     ("v_ipi", f"{TOT}.ICMSTot.vIPI", "d2"),
     ("v_pis", f"{TOT}.ICMSTot.vPIS", "d2"),
     ("v_cofins", f"{TOT}.ICMSTot.vCOFINS", "d2"),
@@ -152,6 +156,12 @@ ITEM_COLUMNS: list[tuple[str, Any, str]] = [
     ("qcom", "prod.qCom", "d4"),
     ("vuncom", "prod.vUnCom", "d10"),
     ("vprod", "prod.vProd", "d2"),
+    # milestone 3: the other terms of the IBS/CBS base composition (rule D01, UB16-10) and the import declaration
+    ("v_frete", "prod.vFrete", "d2"),
+    ("v_seg", "prod.vSeg", "d2"),
+    ("v_desc", "prod.vDesc", "d2"),
+    ("v_outro", "prod.vOutro", "d2"),
+    ("n_di", "prod.DI[0].nDI", "s"),
     ("v_item", "vItem", "d2"),
     ("orig_icms", [f"{ICMS}.ICMS00.orig", f"{ICMS}.ICMS20.orig", f"{ICMS}.ICMS40.orig"], "s"),
     ("cst_icms", [f"{ICMS}.ICMS00.CST", f"{ICMS}.ICMS20.CST", f"{ICMS}.ICMS40.CST"], "s"),
@@ -160,13 +170,17 @@ ITEM_COLUMNS: list[tuple[str, Any, str]] = [
     ("p_icms", [f"{ICMS}.ICMS00.pICMS", f"{ICMS}.ICMS20.pICMS"], "p4"),
     ("v_icms", [f"{ICMS}.ICMS00.vICMS", f"{ICMS}.ICMS20.vICMS"], "d2"),
     ("v_icms_deson", f"{ICMS}.ICMS20.vICMSDeson", "d2"),
+    ("v_fcp", [f"{ICMS}.ICMS00.vFCP", f"{ICMS}.ICMS20.vFCP"], "d2"),
     ("cst_ipi", ["imposto.IPI.IPITrib.CST", "imposto.IPI.IPINT.CST"], "s"),
     ("v_ipi", "imposto.IPI.IPITrib.vIPI", "d2"),
+    ("v_ii", "imposto.II.vII", "d2"),
     ("cst_pis", ["imposto.PIS.PISAliq.CST", "imposto.PIS.PISNT.CST", "imposto.PIS.PISOutr.CST"], "s"),
     ("v_pis", ["imposto.PIS.PISAliq.vPIS", "imposto.PIS.PISOutr.vPIS"], "d2"),
     ("cst_cofins", ["imposto.COFINS.COFINSAliq.CST", "imposto.COFINS.COFINSNT.CST",
                     "imposto.COFINS.COFINSOutr.CST"], "s"),
     ("v_cofins", ["imposto.COFINS.COFINSAliq.vCOFINS", "imposto.COFINS.COFINSOutr.vCOFINS"], "d2"),
+    ("v_icms_uf_dest", "imposto.ICMSUFDest.vICMSUFDest", "d2"),
+    ("v_fcp_uf_dest", "imposto.ICMSUFDest.vFCPUFDest", "d2"),
     ("cst_ibscbs", "imposto.IBSCBS.CST", "s"),
     ("cclasstrib", "imposto.IBSCBS.cClassTrib", "s"),
     ("vbc_ibscbs", "imposto.IBSCBS.gIBSCBS.vBC", "d2"),
@@ -182,7 +196,7 @@ ITEM_COLUMNS: list[tuple[str, Any, str]] = [
 ]
 # note columns copied onto every item (validity on dhEmi, issuer, operation; the audit joins nothing for them)
 ITEM_NOTE_COLUMNS = ["dh_emissao", "dt_emissao", "emit_cnpj", "emit_uf", "dest_uf", "tp_nf", "fin_nfe",
-                     "chave_referenciada"]
+                     "chave_referenciada", "id_dest", "modelo"]
 
 E = "evento.infEvento"
 # paths from the root of procEventoNFe
