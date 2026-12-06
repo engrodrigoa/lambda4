@@ -277,3 +277,35 @@ itself leaves those items out (catalog C02).
     owner 2026-12-06) must carry a cClassTrib the RTC allows on the Duimp (`TIPO_DFE_CLASSIFICACAO`). In release
     1.7.3 that is 62 classifications, against 419 rows for all document types. F01 has no Δ.
 * **The catalog has 18 rules** (17 L0/L1 + S01). "19" in the first draft of this ADR was a miscount.
+
+## Amendment (2026-12-06, milestone 3c: the catalog the engine reads)
+
+* **`engine` block.** The catalog gains the engine's shared parameters:
+  * the classification taxes (CST bound to CBS/IBS in `TRIBUTO_SITUACAO_TRIBUTARIA`) and the tax of each RTC sigla;
+  * the DF-e type of each model (55 → NF-e);
+  * the amount tolerance (0.01) and the rate tolerance (0.0001);
+  * the classification gate (A01, A02, A03) and the rules that depend on it;
+  * `delta_informational_until` (2026-12-31).
+
+  Rule-specific parameters go in a rule's `params`: C02 `rate_types` judges the reference rate only for the
+  "Padrão" and "Uniforme nacional (referência)" rate types.
+* **Rule set 0.4.0.** The checks were reworded to say what the engine does:
+  * IBS/CBS rows only;
+  * RTC end dates inclusive;
+  * A02 judged only after A01, and A03 only after A02;
+  * A05 judges gRed and gDif (gTribRegular has no silver column);
+  * B02 reads the annex through the NCM entry B01 matched;
+  * C01 treats a missing reduction row as 0;
+  * C02 judges only the listed rate types, with its Δ recomputed by the D02 formula;
+  * D01 counts unparsed terms as 0;
+  * F02 matches the original item by nItem and cProd.
+
+  The `reads` lists gain the tables the engine joins. No rule had judged an item before, so every rule `version`
+  stays 1.
+* **Rule set 0.5.0.** A04 `requires` `modelo`.
+  * 0.4.0 failed the findings gate on the real lake: 40 authorizer-gap mismatches on items of batches loaded before
+    3b, which had no `modelo` copy.
+  * The new version re-audited every item and superseded 0.4.0's findings. 0.5.0 passed and is promoted; 0.4.0 stays
+    unpromoted, with its failed gate row in `nfe_eval.findings_gate`.
+* **`interpretation` is unchanged:** every rule is still `to_validate`. Promotion says the engine finds what the
+  generator plants; validation is the owner's tax reading, and neither implies the other.

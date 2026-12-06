@@ -1,11 +1,14 @@
 """NF-e dashboards (project 4, design 0003 §3.3). "NF-e · Saúde da carga": custody and bronze (milestone 1), silver,
-quarantine and the ground-truth gate (milestone 2).
+quarantine and the ground-truth gate (milestone 2). "NF-e · Auditor L0/L1": the audit engine and the findings gate
+(milestone 3c).
 
 The delivery-batch state lives in Delta (ctrl.delivery_batch, ADR 0012 §4), which Grafana cannot read; every state
 change is also a structured log event (batch_claimed / batch_custody / batch_bronze / batch_silver / batch_reconciled /
 batch_rejected / batch_redelivered) in audit.log_event, so the batch panels read those. Quarantine counts come from
 audit.quarantine_summary (rows per file x reason, with batch_id), the gate from audit.dq_event + its log event.
-Imported by build_dashboards.py (same helpers, same validator).
+The findings themselves live in Delta (nfe_findings.*, ADR 0013); the auditor board reads what every audit run records
+in Postgres: the task metrics of nfe06_audit (scope, findings per rule, not judged per rule, new / replaced / cleared),
+its checks, and the gate's metrics and log event. Imported by build_dashboards.py (same helpers, same validator).
 """
 from __future__ import annotations
 
@@ -162,4 +165,79 @@ def nfe_load_board() -> dict:
                  WHERE run_id = {R} ORDER BY "startTime" """)), 24, 8)
     b.add(logs("Warnings and errors (Loki)",
                '{job="lambda-pipelines", pipeline="nfe", level=~"WARNING|ERROR|CRITICAL"}'), 24, 8)
+    return b.json()
+
+
+AUDIT = "audit.task_run WHERE pipeline = 'nfe' AND task_id = 'nfe06_audit' AND status = 'SUCCESS'"
+GATE = "audit.task_run WHERE pipeline = 'nfe' AND task_id = 'gate_findings_truth' AND status IN ('SUCCESS', 'FAILED')"
+
+
+def nfe_audit_board() -> dict:
+    b = Board("lambda4-nfe-audit", "NF-e · Auditor L0/L1",
+              "NF-e audit engine (nfe_audit, milestone 3c): scope of each audit run, findings per rule (append-only, "
+              "superseded on re-audit), coverage (items not judged and why), authorizer gaps, and the gate of the "
+              "findings against the ground truth that promotes the rule set. A finding is not a failure: a run "
+              "with a thousand critical findings is green (design 0003 §1).",
+              TAGS, time_from="now-30d")
+    b.annotations.append(runs_annotation())
+    last = f"(SELECT metrics FROM {AUDIT} AND $__timeFilter(started_at) ORDER BY started_at DESC LIMIT 1)"
+
+    b.row("1 · Last audit run")
+    for title, key in (("Items in scope", "items_in_scope"), ("Notes in scope", "notes_in_scope"),
+                       ("Findings of the run", "findings_in_run"), ("New", "findings_new"),
+                       ("Replaced (re-audit)", "findings_replaced"), ("Cleared (passes now)", "findings_cleared"),
+                       ("Authorizer gaps", "authorizer_gaps")):
+        b.add(stat(title, sql(f"SELECT coalesce(({last}->>'{key}')::bigint, 0)"),
+                   desc="findings whose rule the NT 2025.002 authorizer already rejects: a control failure to "
+                        "escalate, never cited in a notice (ADR 0013 §3)" if key == "authorizer_gaps" else ""), 3, 4)
+    b.add(stat("Last gate", sql("""SELECT status FROM audit.dq_event WHERE pipeline = 'nfe'
+                                   AND check_name = 'nfe.findings_gate' AND $__timeFilter(created_at)
+                                   ORDER BY created_at DESC LIMIT 1"""),
+               mappings=status_mappings(), color_mode="background", text_mode="value"), 3, 4)
+
+    b.row("2 · Findings and coverage by rule (last audit run)")
+    b.add(barchart("Findings by rule", sql(f"""SELECT key AS rule, value::bigint AS findings
+        FROM jsonb_each_text(coalesce({last}->'findings_by_rule', '{{}}'::jsonb)) ORDER BY key"""), x_field="rule",
+        desc="failed rule x item (x note for E01/E02) of the scope; same ids on a rerun write nothing"), 12, 9)
+    b.add(barchart("Not judged by rule", sql(f"""SELECT key AS rule, value::bigint AS items
+        FROM jsonb_each_text(coalesce({last}->'not_judged_by_rule', '{{}}'::jsonb)) ORDER BY key"""), x_field="rule",
+        desc="coverage, not a pass: no NCM list (B01/B02), not a return (F02), CFOP outside the seed (F01), "
+             "classification failed A01-A03 (gated rules), field missing (WARN nfe.audit_missing_fields)"), 12, 9)
+    b.add(timeseries("Findings per audit run", [sql(f"""SELECT started_at AS time,
+        (metrics->>'findings_new')::bigint AS new, (metrics->>'findings_replaced')::bigint AS replaced,
+        (metrics->>'findings_cleared')::bigint AS cleared, (metrics->>'authorizer_gaps')::bigint AS gaps
+        FROM {AUDIT} AND $__timeFilter(started_at) ORDER BY 1""", fmt="time_series")], draw="bars", points="always"),
+        12, 8)
+    b.add(table("Audit runs (scope from state: batch, silver_reload, rtc_version, rule_set, full)", sql(
+        f"""SELECT started_at, run_id, metrics->>'scope_kinds' AS scope, (metrics->>'batches_in_scope')::int AS batches,
+            (metrics->>'items_in_scope')::bigint AS items, (metrics->>'findings_in_run')::bigint AS findings,
+            (metrics->>'findings_new')::bigint AS new, (metrics->>'findings_replaced')::bigint AS replaced,
+            (metrics->>'findings_cleared')::bigint AS cleared, (metrics->>'rtc_seq')::int AS rtc_seq,
+            metrics->>'rule_set_version' AS rule_set, round(duration_s) AS duration_s
+            FROM {AUDIT} AND $__timeFilter(started_at) ORDER BY started_at DESC LIMIT 50"""),
+        units={"started_at": "dateTimeAsIso", "duration_s": "s"}), 12, 8)
+
+    b.row("3 · Findings gate (ground truth) and rule-set promotion")
+    b.add(table("Gate runs", sql(
+        f"""SELECT started_at, status, (metrics->>'planted')::int AS planted, (metrics->>'found')::int AS found,
+            (metrics->>'missed')::int AS missed, (metrics->>'false_positives')::int AS false_positives,
+            (metrics->>'gap_mismatches')::int AS gap_mismatches, metrics->>'unexercised' AS unexercised,
+            metrics->>'rule_set_version' AS rule_set, metrics->>'promoted' AS promoted
+            FROM {GATE} AND $__timeFilter(started_at) ORDER BY started_at DESC LIMIT 50"""),
+        status_cols=("status",), units={"started_at": "dateTimeAsIso"}), 14, 8)
+    b.add(barchart("Recall by rule (last gate)", sql(
+        f"""SELECT key AS rule, (value::numeric) * 100 AS recall_pct
+            FROM jsonb_each_text(coalesce((SELECT metrics->'recall_by_rule' FROM {GATE} AND $__timeFilter(started_at)
+                                           ORDER BY started_at DESC LIMIT 1), '{{}}'::jsonb))
+            WHERE value <> 'null' ORDER BY key"""), unit="percent", x_field="rule",
+        desc="found / planted per rule; B02 is not plantable on RTC 1.7.3 (no annex item ends), tested on a "
+             "synthetic reference in tests/spark/test_nfe_audit.py"), 10, 8)
+    b.add(table("Checks of the audit engine and the gate", sql(
+        """SELECT created_at, task_id, check_name, severity, status, observed, threshold, left(message, 250) AS message
+           FROM audit.dq_event WHERE pipeline = 'nfe' AND task_id IN ('nfe06_audit', 'gate_findings_truth',
+           'nfe05_ref_sync') AND $__timeFilter(created_at) ORDER BY (status = 'FAIL') DESC, created_at DESC
+           LIMIT 200"""), status_cols=("status", "severity"), units={"created_at": "dateTimeAsIso"}), 24, 8)
+    b.add(logs("Audit and gate events (Loki)",
+               '{job="lambda-pipelines", pipeline="nfe"} |~ "audit_scope|audit_rtc_scope|audit_done|'
+               'gate_findings_truth|ref_sync"'), 24, 8)
     return b.json()

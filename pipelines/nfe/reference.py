@@ -59,6 +59,9 @@ RTC_TABLES: dict[str, str] = {
     "tratamento_tributario": "trtr_id",
     "tributo": "tbto_id",
     "aliquota_referencia": "alre_id",
+    # milestone 3c: CST -> tax. Classification rows of the Imposto Seletivo share codes with IBS/CBS (000001 is both),
+    # told apart only by the taxes their CST is bound to; the engine judges IBS/CBS rows only.
+    "tributo_situacao_tributaria": "trst_id",
 }
 VERSION_TABLE = f"{REF_DATABASE}.rtc_version"
 RATE_SEED_VIEW = f"{REF_DATABASE}.rate_seed"

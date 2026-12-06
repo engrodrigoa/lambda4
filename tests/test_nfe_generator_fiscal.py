@@ -169,4 +169,4 @@ def test_control_counts_the_extra_notes(runs):
     root, _ = runs
     ctl = json.loads((root / "on" / "controle_lote.json").read_text(encoding="utf-8"))
     notes = [p for p in (root / "on").glob("*-procNFe.xml")]
-    assert ctl["notas"] == len(notes) and ctl["versao_gerador"] == "lambda4-3"
+    assert ctl["notas"] == len(notes) and ctl["versao_gerador"] == "lambda4-4"

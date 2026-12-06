@@ -306,3 +306,21 @@ without changing the §3 columns:
   * Batches loaded before keep NULL in the new columns until they are reloaded.
   * The engine treats a NULL term of the base as zero. That is exact for the 2026-09 pilot batches, which have no
     import, freight or DIFAL value.
+
+## Amendment (2026-12-06, milestone 3c: findings and the reference's 13th table)
+
+* **`nfe_findings`** (`s3://gold/nfe_findings/`, ADR 0013 amendment of 3c):
+  * `finding`, partitioned by `_issue_month`, with deletion vectors, CDF and optimized writes;
+  * `rule_coverage` and `audit_batch`;
+  * views `finding_current` and `finding_history`.
+* **`nfe_eval`** gains `fiscal_truth` (fiscal labels per batch, mapped to their rule) and `findings_gate` (one row per
+  rule × gate run). Only gate tasks read or write it.
+* **The reference mirror has 13 tables.** `TRIBUTO_SITUACAO_TRIBUTARIA` (CST → tax) joined it, so the engine can tell
+  IBS/CBS classification rows from the Imposto Seletivo rows that share their codes.
+  * A table added to `RTC_TABLES` after its version was mirrored is mirrored by the next sync at that version: its
+    rows start at the current `_rtc_seq`.
+  * On the real lake it was mirrored at `_rtc_seq` 2 (61 rows).
+* **Batches loaded before a silver contract change (amendment of 3b).**
+  * The base terms they lack still count as zero.
+  * The note attributes copied onto items (`modelo`, `id_dest`) are read from `nfe_silver.nota` by the engine, so
+    such batches no longer need a reload to be audited.

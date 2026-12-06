@@ -1,4 +1,5 @@
-# Rule catalog of the NF-e AI tax-auditor (ADR 0014). DRAFT: no code reads it before milestone 3.
+# Rule catalog of the NF-e AI tax-auditor (ADR 0014). Read by the audit engine (pipelines/nfe/audit_rules.py,
+# milestone 3c): the engine keeps one generic code path per rule, the catalog keeps the parameters and the meaning.
 #
 # One entry per deterministic rule (L0 form, L1 reference) and the L2 semantic rule. A finding cites
 # `rule_id` + `version` + `rule_set_version` (ADR 0013). Changing what a rule checks bumps its `version` and the set's
@@ -21,9 +22,14 @@
 #   gen_nfe.py --fiscal-anomaly-rate plants it; planned = not plantable yet, with the reason in `note`).
 # requires: silver columns (nfe_silver.item / nota) without which the rule does not judge the item (coverage, not a
 #   finding: design 0003 §5).
+# 0.4.0 (milestone 3c): the checks say what the engine does (IBS/CBS classification rows only, RTC end dates
+#   inclusive, the classification gate, C02 rate types); no rule had judged an item before, so every `version` stays 1.
+# 0.5.0 (milestone 3c pilot): A04 requires the note's model. 0.4.0 failed the findings gate on the real lake (items of
+#   batches loaded before 3b had no copy of `modelo`: authorizer gaps unset, A04 not judged); the engine now takes the
+#   note's attributes from nfe_silver.nota, and the new version re-audits every item, superseding 0.4.0's findings.
 
 catalog: nfe-auditor-rules
-rule_set_version: 0.3.0
+rule_set_version: 0.5.0
 status: draft
 nt:
   document: NT 2025.002 RTC (NF-e/NFC-e, IBS, CBS, IS)
@@ -48,6 +54,24 @@ seeds:
   cfop_cst: pipelines/nfe/rules/cfop_cst.yml
 taxes: [cbs, ibs_uf, ibs_mun]
 grades: [critical, major, minor, review]
+# Engine parameters shared by the rules (milestone 3c, ADR 0013 amendment).
+engine:
+  # IBS/CBS classification rows = rows whose CST (situacao_tributaria) is bound to one of these taxes in
+  # TRIBUTO_SITUACAO_TRIBUTARIA. The Imposto Seletivo rows (CST bound to IS) share codes with them and are not judged.
+  classification_taxes: [CBS, IBSUF, IBSMun]
+  # the tax of each RTC TRIBUTO sigla in the item columns (p_<tax>, p_red_aliq_<tax>, v_<tax>)
+  tax_of_sigla: {CBS: cbs, IBSUF: ibs_uf, IBSMun: ibs_mun}
+  # DF-e type (TIPO_DFE.tpdf_sigla) of each document model
+  model_dfe: {"55": NF-e, "65": NFC-e}
+  amount_tolerance: 0.01           # per amount (UB35-10, UB54-10, UB67-10): a difference up to it is a pass
+  rate_tolerance: 0.0001           # rates and percentages compared at 4 decimal places
+  # A01 -> A02 -> A03: each is judged only when the previous one passed. When any of them fails, the rules below are
+  # not judged on that item (coverage, reason classification_failed): they would judge against a classification
+  # already known to be wrong (ADR 0013 amendment of 3b: the A03 defect also breaks B01 and C01).
+  classification_gate: [A01, A02, A03]
+  depends_on_classification: [A04, B01, B02, C01, C02, F01, F02]
+  # Δ of items issued up to this date is informational (2026 test rates offset against PIS/Cofins, ADR 0013 §5)
+  delta_informational_until: 2026-12-31
 
 rules:
   - id: A01
@@ -56,8 +80,10 @@ rules:
     level: L1
     title: cClassTrib exists
     title_pt: cClassTrib inexistente na tabela
-    check: the item's cClassTrib exists in the RTC table (any version, any validity)
-    reads: [nfe_ref.rtc_classificacao_tributaria]
+    check: >-
+      the item's cClassTrib exists among the IBS/CBS classification rows of any mirrored table version up to the one
+      audited, whatever its validity
+    reads: [nfe_ref.rtc_classificacao_tributaria, nfe_ref.rtc_tributo_situacao_tributaria]
     requires: [cclasstrib]
     grade: critical
     delta: false
@@ -73,8 +99,10 @@ rules:
     level: L1
     title: cClassTrib in force on the issue date
     title_pt: cClassTrib fora da vigência na data de emissão
-    check: the cClassTrib row has valid_from <= dhEmi < valid_to, in the RTC version being audited
-    reads: [nfe_ref.rtc_classificacao_tributaria]
+    check: >-
+      an IBS/CBS row of the cClassTrib, in the table version audited, has valid_from <= issue date <= valid_to (the
+      RTC end date is the last valid day: 220001 runs from 2026-01-01 to 2026-01-01); judged only when A01 passes
+    reads: [nfe_ref.rtc_classificacao_tributaria, nfe_ref.rtc_tributo_situacao_tributaria]
     requires: [cclasstrib, dh_emissao]
     grade: critical
     delta: false
@@ -93,8 +121,8 @@ rules:
     level: L1
     title: CST is the CST of the cClassTrib
     title_pt: CST incompatível com o cClassTrib
-    check: cst_ibscbs equals the CST bound to the cClassTrib in force on dhEmi
-    reads: [nfe_ref.rtc_classificacao_tributaria, nfe_ref.rtc_situacao_tributaria]
+    check: cst_ibscbs equals the CST of the cClassTrib row in force on the issue date; judged only when A02 passes
+    reads: [nfe_ref.rtc_classificacao_tributaria, nfe_ref.rtc_situacao_tributaria, nfe_ref.rtc_tributo_situacao_tributaria]
     requires: [cst_ibscbs, cclasstrib, dh_emissao]
     grade: critical
     delta: false
@@ -110,9 +138,12 @@ rules:
     level: L1
     title: cClassTrib allowed on NF-e (model 55)
     title_pt: cClassTrib não permitido na NF-e
-    check: the cClassTrib is bound to DF-e type NF-e in the RTC
-    reads: [nfe_ref.rtc_tipo_dfe_classificacao, nfe_ref.rtc_tipo_dfe]
-    requires: [cclasstrib, dh_emissao]
+    check: >-
+      the cClassTrib row in force is bound, on the issue date, to the DF-e type of the note's model (engine
+      model_dfe: 55 -> NF-e)
+    reads: [nfe_ref.rtc_tipo_dfe_classificacao, nfe_ref.rtc_tipo_dfe, nfe_ref.rtc_classificacao_tributaria,
+            nfe_ref.rtc_tributo_situacao_tributaria]
+    requires: [cclasstrib, dh_emissao, modelo]
     grade: major
     delta: false
     grounds: [rtc:TIPO_DFE_CLASSIFICACAO]
@@ -128,9 +159,11 @@ rules:
     title: groups required or forbidden by the CST
     title_pt: grupo exigido ou vedado pelo CST (redução, diferimento, tributação regular)
     check: >-
-      gRed, gDif and gTribRegular are present when the CST indicator demands them and absent when it forbids them
-      (situacao_tributaria.sitr_ind_gred / sitr_ind_gdif; cClassTrib indicator for gTribRegular)
-    reads: [nfe_ref.rtc_situacao_tributaria, nfe_ref.rtc_classificacao_tributaria]
+      gRed and gDif are present when the indicator of the declared CST (IBS/CBS row in force on the issue date)
+      demands them and absent when it forbids them (situacao_tributaria.sitr_ind_gred / sitr_ind_gdif), read on any
+      of the three tax groups; gTribRegular is not judged yet (no silver column, and the RTC 1.7.3 classification
+      table has no indicator for it)
+    reads: [nfe_ref.rtc_situacao_tributaria, nfe_ref.rtc_tributo_situacao_tributaria]
     requires: [cst_ibscbs, dh_emissao]
     grade: major
     delta: false
@@ -160,9 +193,10 @@ rules:
     title: NCM compatible with the cClassTrib's NCM list
     title_pt: NCM incompatível com a lista de NCM do cClassTrib
     check: >-
-      when the cClassTrib in force on dhEmi carries an NCM list, the item's NCM matches one of its prefixes and no
-      exception; codes without a list are not judged here (they go to L2, S01)
-    reads: [nfe_ref.rtc_ncm_aplicavel, nfe_ref.rtc_excecao_ncm_aplicavel]
+      when the cClassTrib row in force carries an NCM list on the issue date, the item's NCM starts with one of its
+      codes and with no exception of that entry; codes without a list are not judged here (they go to L2, S01)
+    reads: [nfe_ref.rtc_ncm_aplicavel, nfe_ref.rtc_excecao_ncm_aplicavel, nfe_ref.rtc_classificacao_tributaria,
+            nfe_ref.rtc_tributo_situacao_tributaria]
     requires: [ncm, cclasstrib, dh_emissao]
     grade: critical
     delta: true
@@ -179,8 +213,11 @@ rules:
     level: L1
     title: annex item behind the cClassTrib in force on the issue date
     title_pt: item de anexo da LC 214 fora da vigência na data de emissão
-    check: the annex item the cClassTrib points to is valid on dhEmi
-    reads: [nfe_ref.rtc_anexo]
+    check: >-
+      an NCM list entry the item matched (B01) points to an annex item valid on the issue date; items whose matched
+      entries point to no annex item are not judged
+    reads: [nfe_ref.rtc_anexo, nfe_ref.rtc_ncm_aplicavel, nfe_ref.rtc_excecao_ncm_aplicavel,
+            nfe_ref.rtc_classificacao_tributaria, nfe_ref.rtc_tributo_situacao_tributaria]
     requires: [cclasstrib, dh_emissao]
     grade: major
     delta: true
@@ -196,8 +233,10 @@ rules:
     level: L1
     title: rate reduction equals the reduction in force
     title_pt: percentual de redução diferente do vigente para o cClassTrib
-    check: p_red_aliq_ibs_uf, p_red_aliq_ibs_mun and p_red_aliq_cbs equal the reduction of the cClassTrib in force on dhEmi
-    reads: [nfe_ref.rtc_percentual_reducao]
+    check: >-
+      p_red_aliq_ibs_uf, p_red_aliq_ibs_mun and p_red_aliq_cbs (absent = 0) equal the reduction of the cClassTrib row
+      in force, per tax, on the issue date (no reduction row = 0)
+    reads: [nfe_ref.rtc_percentual_reducao, nfe_ref.rtc_tributo, nfe_ref.rtc_classificacao_tributaria, nfe_ref.rtc_tributo_situacao_tributaria]
     requires: [cclasstrib, dh_emissao]
     grade: critical
     delta: true
@@ -217,13 +256,15 @@ rules:
     title: rates equal the reference rate of the period
     title_pt: alíquota diferente da alíquota de referência do período
     check: >-
-      p_ibs_uf, p_ibs_mun and p_cbs equal the rate_seed row in force on dhEmi; not judged when the cClassTrib carries
-      the regular-taxation indicator (rate must be 0), or for returns and credit notes of types 03/04/06
-    reads: [nfe_ref.rate_seed, nfe_ref.rtc_classificacao_tributaria]
+      p_ibs_uf, p_ibs_mun and p_cbs equal the rate_seed row in force on the issue date; judged only for cClassTrib rows
+      whose rate type is in `params.rate_types` (fixed, sector and no-rate types have other rates), and not for
+      returns (fin_nfe 4)
+    reads: [nfe_ref.rate_seed, nfe_ref.rtc_classificacao_tributaria, nfe_ref.rtc_tributo_situacao_tributaria]
     requires: [p_ibs_uf, p_ibs_mun, p_cbs, dh_emissao]
     grade: critical
     delta: true
-    delta_rule: Δ = vBC × (rate in force − declared rate) per tax, before reduction
+    delta_rule: recompute the tax with the reference rate and the declared reduction and deferral (D02 formula)
+    params: {rate_types: ["Padrão", "Uniforme nacional (referência)"]}
     grounds: [lc214:art.343, lc214:art.346, rtc:ALIQUOTA_REFERENCIA]
     nt_refs:
       - {rule: UB18-10, relation: same, read_in: "1.52", since: 2026-01-01, basis: "owner 2026-12-06: v1.52 cronograma row v1.01"}
@@ -241,7 +282,7 @@ rules:
     title_pt: alíquota efetiva calculada incorretamente
     check: >-
       p_aliq_efet = rate × (1 − p_red_aliq / 100), 4 decimal places rounded (government-purchase reducer out of scope),
-      per tax
+      per tax, on items that carry gRed
     reads: [nfe_ref.rtc_tratamento_classificacao, nfe_ref.rtc_tratamento_tributario]
     requires: [p_ibs_uf, p_ibs_mun, p_cbs]
     grade: major
@@ -264,7 +305,8 @@ rules:
     check: >-
       vbc_ibscbs = vProd + vServ + vFrete + vSeg + vOutro + vII − vDesc − vPIS − vCOFINS − vICMS − vICMSUFDest − vFCP
       − vFCPUFDest − vICMSMono − vISSQN + vIS (UB16-10 text, v1.52), tolerance 0.01; PIS-ST is not subtracted when
-      indSomaPISST = 1, nor COFINS-ST when indSomaCOFINSST = 1 (UB16-10 exceptions 1 and 2)
+      indSomaPISST = 1, nor COFINS-ST when indSomaCOFINSST = 1 (UB16-10 exceptions 1 and 2). A term silver does not
+      parse (vServ, vICMSMono, vISSQN, PIS-ST, COFINS-ST) or the note leaves out counts as 0
     reads: []
     requires: [vbc_ibscbs, vprod]
     grade: critical
@@ -388,10 +430,11 @@ rules:
     title: a return mirrors the classification of the original note
     title_pt: devolução com classificação diferente da nota original
     check: >-
-      for fin_nfe = 4 with chave_referenciada in silver, the returned item keeps the original item's CST, cClassTrib
-      and effective rates
+      for fin_nfe = 4 with chave_referenciada in silver, the returned item keeps the CST, cClassTrib and effective
+      rates (p_aliq_efet, else the rate) of the original item with the same nItem and cProd; a returned item without
+      that original item is not judged
     reads: [nfe_silver.item]
-    requires: [fin_nfe, chave_referenciada, cclasstrib]
+    requires: [fin_nfe, cclasstrib]          # chave_referenciada: checked after fin_nfe = 4 (coverage reason)
     grade: major
     delta: true
     delta_rule: Δ = tax at the original treatment − declared tax
