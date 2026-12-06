@@ -48,12 +48,14 @@ CONTRACT_MIN_ROWS = {
     "PERCENTUAL_REDUCAO": 340,           # 492 = 164 cClassTrib x (CBS, IBSUF, IBSMun)
     "TRATAMENTO_CLASSIFICACAO": 130,     # 193
     "TRATAMENTO_TRIBUTARIO": 30,         # 43
+    # contract v3 (lambda4, ADR 0014 §6): reference rates per tax and validity -> nfe_ref.rate_seed (NF-e auditor)
+    "ALIQUOTA_REFERENCIA": 2,            # 3 in release 1.7.3: CBS 0.9, IBSUF 0.1, IBSMun 0 for 2026
 }
 EXPORT_TABLES = tuple(CONTRACT_MIN_ROWS)
 # Bump when EXPORT_TABLES or the floors change: rtc01 and rtc02 skip only when BOTH the source sha and this version
 # are unchanged, so a new contract reloads the current release without waiting for the Receita to publish another
 # one (same idea as LC 214's PARSER_VERSION).
-CONTRACT_VERSION = 2
+CONTRACT_VERSION = 3
 
 
 class ReplayError(Exception):

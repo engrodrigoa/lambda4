@@ -197,9 +197,9 @@ Regra de acesso: sempre usar o IP/nome Tailscale, nunca o IP da LAN.
   caught, 0 false positives; silver ~45 s per 2,700-note batch. Tests: `tests/test_nfe_silver_contract.py`,
   `tests/spark/test_nfe_silver.py` (the Spark `lake` fixture clears the DeltaLog cache: one 1 GiB session serves
   the whole suite).
-- Before milestone 3 (2026-12-06, ADRs 0013/0014 proposed): findings model (item x rule x versions, deterministic
+- Before milestone 3 (2026-12-06, ADRs 0013/0014 accepted): findings model (item x rule x versions, deterministic
   `finding_id`, append-only + supersede in one MERGE, `authorizer_gap`, passes only as `rule_coverage` counts) and
-  rule catalog `pipelines/nfe/rules/catalog.yml` (19 rules, all `to_validate`; only the owner validates; notices
+  rule catalog `pipelines/nfe/rules/catalog.yml` (18 rules, all `to_validate`; only the owner validates; notices
   cite only validated, non-gap findings). Owner answers 2026-12-06: authorizer rules enforced from 2026-01-01 (2025
   = pilot, no gaps); D01 = UB16-10 formula for now; F01 seed starts with import CFOPs (3xxx) only (generator
   gains import notes, silver gains `v_ii`). NT 2025.002 v1.52 + v1.60 landed from the official portal in
@@ -207,7 +207,16 @@ Regra de acesso: sempre usar o IP/nome Tailscale, nunca o IP da LAN.
   in Ubuntu's store): pass `nfe/ref/tls/20261206/root-yr.pem` to that host only, never install it system-wide. The
   ICP-Brasil bundle (`nfe/ref/icp-brasil/`) is for XMLDSig, not TLS. Rule index `nt_2025_002_index.csv`
   (`python -m pipelines.nfe.rules.nt_index`, needs `pdftotext`). Rate seed = RTC `ALIQUOTA_REFERENCIA` (2026 only;
-  not yet in `ref_rtc`). Tests: `tests/test_nfe_rule_catalog.py`.
+  in `ref_rtc` since RTC contract v3). Tests: `tests/test_nfe_rule_catalog.py`.
+- Milestone 3a (2026-12-06, ADR 0012/0014 amendments): `pipelines/nfe/nfe05_ref_sync.py` (by hand until the
+  `nfe_audit` DAG of 3c) mirrors 12 `ref_rtc` tables into `nfe_ref.rtc_*` as SCD2 by `_rtc_seq` (= `ctrl.rtc_carga`
+  carga_id; `_valid_to_seq` exclusive; SCD2 in Python, one commit per table, `pipelines/nfe/reference.py`),
+  `nfe_ref.rtc_version`, parity every run (BLOCK `nfe.ref_parity`), view `nfe_ref.rate_seed` (RTC
+  `ALIQUOTA_REFERENCIA`, RTC contract v3), rule set = catalog + seeds content-addressed (`rule_set.lock.json`, pin
+  with `python -m pipelines.nfe.reference`; BLOCK `nfe.rule_set_unbumped`) -> `nfe_ref.rule_set` / `rule_catalog` /
+  `cfop_cst_seed`. F01 = import CFOP 3xxx must use a cClassTrib allowed on the Duimp. Asset `RTC_REF` emitted by
+  rtc_ref `load_reference`. Catalog has 18 rules. Tests: `tests/test_nfe_reference.py`,
+  `tests/spark/test_nfe_reference.py`.
 
 ## Model policy (set by the owner)
 - Use **Opus 5.5** to write/generate code (precision); **Sonnet 5.5** for general discussion and planning (token economy). Prioritize Opus 5.5 when in doubt about code correctness.

@@ -10,7 +10,7 @@ the NF-e adherence models stay in the portfolio (lambda4 has no NF-e), and the d
 | Task | Module | What it does |
 |---|---|---|
 | fetch_source | `rtc.rtc01_fetch` | `git ls-remote` (same sha → 99), sparse fetch of the Flyway scripts, replay in SQLite, contract → lake `landing/rtc/` |
-| load_reference | `rtc.rtc02_load` | raw copy into `ref_rtc` in ONE transaction + `ctrl.rtc_carga`; re-creates the `rtc.*` views |
+| load_reference | `rtc.rtc02_load` | raw copy into `ref_rtc` in ONE transaction + `ctrl.rtc_carga`; re-creates the `rtc.*` views; emits `RTC_REF` (NF-e auditor) when a version was loaded |
 | link_lc214 | `rtc.rtc03_lc214` | each legal reference → LC 214 provisions with the RAG's own citation parser (no LLM) |
 | explain | `rtc.rtc04_explain` | a cited explanation per cClassTrib by the local LLM, behind the lc06 barriers; incremental by fingerprint, bounded by `RTC_EXPLAIN_MAX_MINUTES` per run; gated vs `explain_baseline.yml` |
 | finalize | `commons.finalize_run` | closes the run in audit, run metrics; fails a failed run |
@@ -28,7 +28,7 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
 from pipelines.commons.airflow_callbacks import close_running_attempt  # noqa: E402
 from pipelines.commons.airflow_ops import TracedBashOperator  # noqa: E402
-from pipelines.commons.assets import LC214_SERVING  # noqa: E402
+from pipelines.commons.assets import LC214_SERVING, RTC_REF  # noqa: E402
 
 PY = Path.home() / ".envs" / "env-ai" / "bin" / "python"
 ENV = {"PYTHONUNBUFFERED": "1", "HF_HOME": "/mnt/datalake/models/hf", "HF_HUB_OFFLINE": "1",
@@ -65,7 +65,9 @@ with DAG(
 ) as dag:
     fetch = script("fetch_source", "pipelines.rtc.rtc01_fetch", FORCE, layer="landing", retries=2,
                    retry_delay=timedelta(minutes=10))
-    load = script("load_reference", "pipelines.rtc.rtc02_load", FORCE, layer="bronze", trigger_rule="none_failed")
+    # emits RTC_REF only when a table version was loaded: an unchanged source exits 99 and a skipped task emits nothing
+    load = script("load_reference", "pipelines.rtc.rtc02_load", FORCE, layer="bronze", trigger_rule="none_failed",
+                  outlets=[RTC_REF])
     link = script("link_lc214", "pipelines.rtc.rtc03_lc214", FORCE, layer="ai", trigger_rule="none_failed")
     explain = script("explain", "pipelines.rtc.rtc04_explain", f"--gate {FORCE}", layer="ai",
                      trigger_rule="none_failed", pool="lc214_llm", timeout_min=120)

@@ -145,7 +145,7 @@ numbers (the owner's rule in the NF-e projects).
 | **0** | designs 0002 and 0003 | accepted by the owner |
 | **1** | generator ported, landing, custody, bronze, delivery control, health board (part 1) | pilot batch: control = files = bronze rows; sizes measured against design 0002 §8.1 before the year is generated |
 | **2** | silver (nota, item, evento, status), quarantine | bronze = valid + quarantine + resends per batch; data anomalies of the manifest 100 %, no false positive. **Done 2026-12-05:** 2 pilot batches (5,511 files) reconciled, 49/49 planted data anomalies caught, 0 false positives |
-| **3** | reference sync (Delta SCD2 + parity), rate seed, rule catalog, L0/L1 engine, findings, auditor gate | every planted fiscal anomaly found, no false positive; simulated new RTC version re-audits only the affected items and supersedes, never rewrites |
+| **3** | reference sync (Delta SCD2 + parity), rate seed, rule catalog, L0/L1 engine, findings, auditor gate | every planted fiscal anomaly found, no false positive; simulated new RTC version re-audits only the affected items and supersedes, never rewrites  **3a done 2026-12-06:** reference mirror (12 RTC tables, SCD2 by `_rtc_seq`, parity), rate seed view, rule set 0.2.0 in Delta with its lock (ADR 0012/0014 amendments); 3b generator fiscal anomalies, 3c engine + gate next |
 | **4** | gold, conformity board | Δ in gold = independent recomputation from silver; board queries validated |
 | **5** | agent: intents, query catalog, fact pack, batch report, note dossier, guards, template report, traces, golden set | report golden set green; 0 unsourced numbers; LLM off → template report still produced |
 | **6** | auditor app: review queue (sync both ways), notice drafts and approval, agreement metrics | a verdict reaches the lake and the quality board; a notice cannot be approved over a superseded or *improcedente* finding |
@@ -157,8 +157,8 @@ numbers (the owner's rule in the NF-e projects).
 | ADR | Decides | Before milestone |
 |---|---|---|
 | [0012](../adr/0012-nfe-lakehouse-layout.md) (accepted) | NF-e lakehouse layout: Delta tables, partitions, landing paths, delivery control (`ctrl`), budget check (D1, D2) | 1 |
-| [0013](../adr/0013-nfe-fiscal-findings-model.md) (proposed) | Fiscal findings model: grain, grades, Δ, append-only + supersede, re-audit scope on `RTC_REF` | 3 |
-| [0014](../adr/0014-nfe-rule-catalog-and-rate-seed.md) (proposed) | Rule catalog and rate seed as versioned data: interpretation status ("to validate"), NT 2025.002 mapping, which rules the authorizer already rejects | 3 |
+| [0013](../adr/0013-nfe-fiscal-findings-model.md) (accepted) | Fiscal findings model: grain, grades, Δ, append-only + supersede, re-audit scope on `RTC_REF` | 3 |
+| [0014](../adr/0014-nfe-rule-catalog-and-rate-seed.md) (accepted) | Rule catalog and rate seed as versioned data: interpretation status ("to validate"), NT 2025.002 mapping, which rules the authorizer already rejects | 3 |
 | 0015 | Bounded agent: intents, query catalog, fact pack, guards, seal, degraded mode | 5 |
 | 0016 | Review and notice workflow: Delta ↔ Postgres sync, approval, what a notice may cite (P2, D3) | 6 |
 | 0017 | L2 classifier: candidate filtering, model chosen by measurement on this CPU, gate | 7 |

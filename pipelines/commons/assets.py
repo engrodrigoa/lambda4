@@ -26,3 +26,8 @@ LC214_SERVING = Asset(name="ai.lc214_dispositivo", uri="lambda://lc214/serving/d
 # nfe_ingest (reconcile): delivery batches reconciled custody = bronze = silver + quarantine + resends -> nfe_audit
 # (milestone 3, design 0003 §2). Only on SUCCESS: a run with nothing new skips reconcile and emits nothing.
 NFE_SILVER = Asset(name="nfe_silver.nota", uri="lambda://nfe/silver/nota")
+
+# rtc_ref (load_reference): a new RTC table version reached ref_rtc (a new release, a new contract or --force). Only on
+# SUCCESS: an unchanged source makes the load exit 99 (skipped), which emits nothing -> nfe_audit syncs the Delta
+# mirror and re-audits the items whose codes changed (design 0003 §2, ADR 0013 §4).
+RTC_REF = Asset(name="ref_rtc", uri="lambda://rtc/reference/ref_rtc")
