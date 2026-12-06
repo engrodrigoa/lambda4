@@ -22,3 +22,7 @@ LC214_SILVER = Asset(name="silver.lc214", uri="lambda://lc214/silver/chunks")
 # lc214_rag (load_postgres): the provisions served in Postgres changed -> rtc_ref re-links the cClassTrib legal
 # references to the new provisions (ADR 0007, the RTC bridge)
 LC214_SERVING = Asset(name="ai.lc214_dispositivo", uri="lambda://lc214/serving/dispositivos")
+
+# nfe_ingest (reconcile): delivery batches reconciled custody = bronze = silver + quarantine + resends -> nfe_audit
+# (milestone 3, design 0003 §2). Only on SUCCESS: a run with nothing new skips reconcile and emits nothing.
+NFE_SILVER = Asset(name="nfe_silver.nota", uri="lambda://nfe/silver/nota")

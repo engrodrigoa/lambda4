@@ -365,6 +365,11 @@ golden case needs the agent to cite them.
 * **Anomaly matrix 1:1 with the rule catalog**, plus *semantic* anomalies only L2 can see (a description that does
   not fit the reduced-rate code, with an NCM that the table cannot reject).
 * Ground-truth file per batch (never read by the pipeline), as in both NF-e projects.
+* **Data anomalies for the quarantine (milestone 2):** `--data-anomaly-rate` plants one per chosen note: an
+  invalid key/DV, a protocol that authorizes another key, `cStat` 302 (denied), an invalid issuer CNPJ, the same key
+  with other content, and a cancellation of a note that never arrives. They use their own random generator and are
+  off by default (`--sujo` does not turn them on), so the notes and the original anomalies stay byte-identical.
+  Truncated files (`--corrupt-rate`) and resends (`--dup-rate`) come from the original generator.
 * A 2027 data set later, to exercise the rate change and IS.
 
 ### 8.1 Volume within the budget (D2: ~20 GB)
@@ -388,6 +393,11 @@ before the full year is generated, and the budget is checked by a WARN in the pi
 **Pilot (2026-12-05, milestone 1):** one batch of 2,700 notes with `--sujo` (2,752 files: resends and 30
 cancellations included): custody 25.5 MB, `nfe_bronze.xml_raw` 4.58 MB (one zstd file) -> **9.5 GB and 1.7 GB per
 1 M notes**, within 15 % of the estimate above; the sizing stands.
+
+**Pilot (2026-12-05, milestone 2):** the batch above plus one of 2,700 notes with `--data-anomaly-rate 0.01`
+(5,511 files in all): `nfe_silver.nota` 0.87 MB for 5,357 notes, `item` 1.28 MB for 17,105 items, `evento` and
+`arquivo` 0.34 MB -> **~0.47 GB of silver per 1 M notes**, inside the 1–2 GB set aside above for silver, reference,
+findings and gold. The silver task took ~45 s per batch (two batches in 148 s, JVM start included).
 
 ---
 

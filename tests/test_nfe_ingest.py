@@ -237,10 +237,10 @@ def test_custody_paths_never_take_unsafe_names(tmp_path):
 
 
 def test_pipeline_code_never_reads_the_ground_truth():
-    """P5 / ADR 0012 §2: only gate modules (none in milestone 1) may read nfe_eval or the truth folder."""
+    """P5 / ADR 0012 §2: only gate modules (pipelines/nfe/gates/) may read nfe_eval or the truth folder."""
     pkg = Path(contract.__file__).parent
     allowed = {pkg / "contract.py"}                        # defines the path, reads nothing
     offenders = [p.name for p in pkg.rglob("*.py")
-                 if p not in allowed and "simulator" not in p.parts and "gate" not in p.stem
+                 if p not in allowed and "simulator" not in p.parts and "gates" not in p.parts
                  and re.search(r"nfe_eval|\.truth\b|truth/", p.read_text(encoding="utf-8"))]
     assert offenders == []

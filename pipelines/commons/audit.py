@@ -125,10 +125,12 @@ SQL: dict[str, str] = {
             %(op_metrics)s)""",
     "quarantine_summary": """
         INSERT INTO audit.quarantine_summary (created_at, run_id, task_id, pipeline, ref_month, entity, file_name,
-                                              reason, rows, repaired, sample)
+                                              reason, rows, repaired, sample, batch_id)
         VALUES (%(created_at)s, %(run_id)s, %(task_id)s, %(pipeline)s, %(ref_month)s, %(entity)s, %(file_name)s,
-                %(reason)s, %(rows)s, %(repaired)s, %(sample)s)""",
+                %(reason)s, %(rows)s, %(repaired)s, %(sample)s, %(batch_id)s)""",
 }
+# parameters added after rows may already sit in the spool: bound as NULL when absent
+OPTIONAL_PARAMS = {"batch_id"}
 
 
 def utcnow_iso() -> str:
@@ -184,7 +186,8 @@ class AuditSink:
     def _bind(params: dict[str, Any]) -> dict[str, Any]:
         from psycopg.types.json import Jsonb
 
-        return {k: (Jsonb(v) if k in JSON_PARAMS and v is not None else v) for k, v in params.items()}
+        bound = {k: (Jsonb(v) if k in JSON_PARAMS and v is not None else v) for k, v in params.items()}
+        return {**dict.fromkeys(OPTIONAL_PARAMS), **bound}
 
     # ------------------------------------------------------------------ write path
     def write(self, op: str, params: dict[str, Any]) -> None:
