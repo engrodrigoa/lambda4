@@ -30,5 +30,6 @@ ignore = ["B904"]
 "tests/test_lc214_*.py" = ["E501", "B905", "E741"]
 "tests/test_rtc_*.py" = ["E501", "B905"]
 "tests/test_llm_usage.py" = ["E501"]
+"pipelines/nfe/simulator/*" = ["E501", "B905", "E731", "I001", "UP"]   # ported generator (ADR 0012), datalabs style
 "airflow/dags/dag_lc214.py" = ["E501"]     # the task table of the DAG's doc_md
 "airflow/dags/dag_rtc.py" = ["E501"]

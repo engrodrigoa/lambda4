@@ -974,12 +974,14 @@ duplicatas). O portão compara a **mediana** do lote com o mês anterior e conta
 def main() -> None:
     # same folder; imports the helpers above
     from boards_lc214 import lc214_health_board, lc214_quality_board
+    from boards_nfe import nfe_load_board
 
     OUT.mkdir(parents=True, exist_ok=True)
     for name, board in (("lambda4-rfb-health", pipeline_health()), ("lambda4-airflow", airflow_board()),
                         ("lambda4-logs", logs_board()), ("lambda4-anp", anp_board()),
                         ("lambda4-anp-dbt", anp_dbt_board()), ("lambda4-lc214-health", lc214_health_board()),
-                        ("lambda4-lc214-quality", lc214_quality_board())):
+                        ("lambda4-lc214-quality", lc214_quality_board()),
+                        ("lambda4-nfe-load", nfe_load_board())):
         (OUT / f"{name}.json").write_text(json.dumps(board, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         print(f"wrote {OUT / name}.json ({len(board['panels'])} panels)")
 

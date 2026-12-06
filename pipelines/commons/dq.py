@@ -96,6 +96,18 @@ SEVERITY: dict[str, Severity] = {
     "preflight.ollama": Severity.WARN,                  # Ollama answers and has the generation model (else lc06 skips)
     "preflight.embedding_model_cached": Severity.BLOCK, # the embedding model is in the HF cache (tasks run offline)
     "preflight.pgvector": Severity.BLOCK,               # extension vector + the ai schema tables exist
+    # NF-e (project 4, ADR 0012): pushed delivery batches -> custody -> bronze
+    "preflight.nfe_landing_floor": Severity.BLOCK,      # landing disk below NFE_LANDING_FLOOR_GIB: custody cannot grow
+    "nfe.inbox_stalled": Severity.WARN,                 # inbox folder without its control file for too long
+    "nfe.delivery_incomplete": Severity.WARN,           # files missing, extra or with another hash than declared
+    "nfe.delivery_redelivered": Severity.WARN,          # a claimed batch arrived again (set aside, not reloaded)
+    "nfe.delivery_rejected": Severity.BLOCK,            # control file unreadable: that batch only; checked at the end
+    "nfe.bronze_rows_match_custody": Severity.BLOCK,    # one bronze row per XML file in custody, per batch
+    "nfe.bronze_hash_match": Severity.BLOCK,            # sha256 of bronze content == sha256 checked at custody
+    "nfe.bronze_decode_errors": Severity.WARN,          # files that are not UTF-8 (kept with xml NULL)
+    "nfe.bronze_unknown_doc_type": Severity.WARN,       # files whose root is neither nfeProc/NFe nor procEventoNFe
+    "nfe.reconcile_counts": Severity.BLOCK,             # control/custody/bronze counts re-read from the tables agree
+    "nfe.storage_budget": Severity.WARN,                # project storage above 80 % of NFE_STORAGE_BUDGET_GIB (D2)
 }
 
 

@@ -168,6 +168,25 @@ Regra de acesso: sempre usar o IP/nome Tailscale, nunca o IP da LAN.
   rtc_question / rtc_missing (contract index from the cases; lc05 `rtc_routing` checks the live table); the CI gate
   loads the RTC into `lambda_ci`.
 
+## Project 4 — AI tax-auditor for NF-e (decisions 2026-12-05, designs 0002/0003, ADR 0012)
+- Fiscal compliance with an AI agent as the auditor: NF-e items checked against the RTC/cClassTrib table and the law
+  (rates, validity on `dhEmi`, base, amounts); facts from SQL, words from the LLM, the auditor decides. Synthetic data
+  only (no RFB/CNPJ cross-checks). Storage budget ~20 GB (D2): ~1 M notes per synthetic year.
+- Plan: `docs/design/0002-nfe-ai-tax-auditor.md` (problem, scope, rule catalog, D1-D5) and
+  `docs/design/0003-nfe-auditor-swimlanes.md` (five lanes, DAGs, milestones 0-8, ADRs 0012-0017). Both accepted.
+- Layout (ADR 0012): landing `<LANDING_URI>/nfe/{inbox,custody/<YYYYMM>/<batch_id>,rejected,truth}`; batch_id =
+  `<lote>__<sha12 of controle_lote.json>`; Delta `nfe_bronze` (s3://bronze/nfe), `nfe_silver`, `nfe_ref`,
+  `nfe_findings`, `nfe_gold`, `nfe_eval` (ground truth, gate tasks only); silver partitioned by issue month;
+  `ctrl.delivery_batch` / `delivery_file` (Delta, generic by `pipeline`).
+- Source simulator: `pipelines/nfe/simulator/gen_nfe.py` (ported from databricks-nfe-lakehouse, formatting kept;
+  same seed = same notes; adds control v2 with per-file sha256, cancellation events `--cancel-rate`, `--truth-dir`).
+  Default inbox `$LANDING_URI/nfe/inbox/lote_<ts>`, truth in `nfe/truth/` (the pipeline never reads it).
+- Milestone 1 (2026-12-05): `pipelines/nfe/nfe00_preflight`, `nfe01_claim` (atomic rename into custody, sha256 per
+  file), `nfe02_bronze` (binaryFile -> `nfe_bronze.xml_raw`, replaceWhere per batch), `nfe04_reconcile` (custody =
+  bronze, rejection BLOCK at the end, budget WARN); DAG `nfe_ingest` (no schedule: Spark/SeaweedFS are on demand;
+  paused, the owner triggers); Spark tasks use pool `rfb_spark`. Grafana `lambda4-nfe-load` ("NF-e · Saúde da carga",
+  part 1). Tests: `tests/test_nfe_ingest.py`, `tests/spark/test_nfe_bronze.py`.
+
 ## Model policy (set by the owner)
 - Use **Opus 5.5** to write/generate code (precision); **Sonnet 5.5** for general discussion and planning (token economy). Prioritize Opus 5.5 when in doubt about code correctness.
 
