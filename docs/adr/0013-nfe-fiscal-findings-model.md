@@ -24,7 +24,7 @@ Two facts found while writing ADR 0014 shape the model:
 
 * **The authorizer already rejects most of the form rules.** NT 2025.002 rejects, at authorization, the same checks
   as 10 of the 17 L0/L1 rules, and part of an eleventh (cClassTrib × CST, rates, reductions, effective rate, amounts, totals). It has done so
-  in production since 2025-11-10 (v1.52 cronograma, to be confirmed). An authorized note that breaks one of them is
+  in production since 2026-01-01 (owner, 2026-12-06; the 2025 run was a pilot without legal value, ADR 0014 §5). An authorized note that breaks one of them is
   not an issuer's mistake the authorizer let through by design: it is a gap in the authorizer (a table version lag,
   a contingency, a rule bug). Design 0002 §4 already said it must be told apart.
 * **What the authorizer does not check is where the auditor earns its place:**

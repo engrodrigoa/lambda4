@@ -14,8 +14,9 @@
 #   since     first day the rejection applies in production (null = not enforced: "implementação futura").
 #             A finding on an item issued on or after `since`, with relation `same`, is an authorizer gap:
 #             the note should not have been authorized (ADR 0013 §3).
-#   basis     where `since` comes from. All dates below come from the cronograma of v1.52 (row v1.30: rules in
-#             production on 2025-11-10) and must be confirmed (ADR 0014, open question 1).
+#   basis     where `since` comes from. The owner set 2026-01-01 (2026-12-06, ADR 0014 §5): the v1.52 cronograma row
+#             v1.01 puts the validation rules in production in 01/2026, and the run from 2025-10 to 2025-12 was a
+#             pilot (smoke) phase without legal value for the new taxes, so no gap is counted before 2026.
 # anomaly: label the generator writes in the ground truth for this rule (planted = exists today; planned = milestone 3).
 # requires: silver columns (nfe_silver.item / nota) without which the rule does not judge the item (coverage, not a
 #   finding: design 0003 §5).
@@ -52,7 +53,7 @@ rules:
     delta: false
     grounds: [rtc:CLASSIFICACAO_TRIBUTARIA]
     nt_refs:
-      - {rule: UB14-10, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30}
+      - {rule: UB14-10, relation: same, read_in: "1.52", since: 2026-01-01, basis: "owner 2026-12-06: v1.52 cronograma row v1.01"}
     anomaly: {label: cclasstrib_inexistente, state: planned}
     interpretation: to_validate
 
@@ -69,7 +70,7 @@ rules:
     delta: false
     grounds: [rtc:CLASSIFICACAO_TRIBUTARIA.CLTR_INICIO_VIGENCIA, rtc:CLASSIFICACAO_TRIBUTARIA.CLTR_FIM_VIGENCIA]
     nt_refs:
-      - {rule: UB14-10, relation: partial, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30}
+      - {rule: UB14-10, relation: partial, read_in: "1.52", since: 2026-01-01, basis: "owner 2026-12-06: v1.52 cronograma row v1.01"}
     notes: >-
       The authorizer judges with the table it holds at authorization; a later table version that closes or opens a
       validity window is caught only here (re-audit, P7).
@@ -89,7 +90,7 @@ rules:
     delta: false
     grounds: [rtc:CLASSIFICACAO_TRIBUTARIA.CLTR_SITR_ID]
     nt_refs:
-      - {rule: UB14-20, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30}
+      - {rule: UB14-20, relation: same, read_in: "1.52", since: 2026-01-01, basis: "owner 2026-12-06: v1.52 cronograma row v1.01"}
     anomaly: {label: cclasstrib_incoerente, state: planted}
     interpretation: to_validate
 
@@ -106,7 +107,7 @@ rules:
     delta: false
     grounds: [rtc:TIPO_DFE_CLASSIFICACAO]
     nt_refs:
-      - {rule: UB14-25, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30}
+      - {rule: UB14-25, relation: same, read_in: "1.52", since: 2026-01-01, basis: "owner 2026-12-06: v1.52 cronograma row v1.01"}
     anomaly: {label: cclasstrib_nao_nfe, state: planned}
     interpretation: to_validate
 
@@ -125,20 +126,20 @@ rules:
     delta: false
     grounds: [rtc:SITUACAO_TRIBUTARIA.SITR_IND_GRED, rtc:SITUACAO_TRIBUTARIA.SITR_IND_GDIF]
     nt_refs:
-      - {rule: UB22-10, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30}
-      - {rule: UB22-20, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30}
-      - {rule: UB26-10, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30}
-      - {rule: UB26-20, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30 (text changed in v1.34)}
-      - {rule: UB40-10, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30}
-      - {rule: UB40-20, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30}
-      - {rule: UB45-10, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30}
-      - {rule: UB45-20, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30 (text changed in v1.34)}
-      - {rule: UB59-10, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30}
-      - {rule: UB59-20, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30}
-      - {rule: UB64-10, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30}
-      - {rule: UB64-20, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30 (text changed in v1.34)}
-      - {rule: UB68-10, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30}
-      - {rule: UB68-11, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30}
+      - {rule: UB22-10, relation: same, read_in: "1.52", since: 2026-01-01, basis: "owner 2026-12-06: v1.52 cronograma row v1.01"}
+      - {rule: UB22-20, relation: same, read_in: "1.52", since: 2026-01-01, basis: "owner 2026-12-06: v1.52 cronograma row v1.01"}
+      - {rule: UB26-10, relation: same, read_in: "1.52", since: 2026-01-01, basis: "owner 2026-12-06: v1.52 cronograma row v1.01"}
+      - {rule: UB26-20, relation: same, read_in: "1.52", since: 2026-01-01, basis: "owner 2026-12-06: v1.52 cronograma row v1.01; text changed in v1.34"}
+      - {rule: UB40-10, relation: same, read_in: "1.52", since: 2026-01-01, basis: "owner 2026-12-06: v1.52 cronograma row v1.01"}
+      - {rule: UB40-20, relation: same, read_in: "1.52", since: 2026-01-01, basis: "owner 2026-12-06: v1.52 cronograma row v1.01"}
+      - {rule: UB45-10, relation: same, read_in: "1.52", since: 2026-01-01, basis: "owner 2026-12-06: v1.52 cronograma row v1.01"}
+      - {rule: UB45-20, relation: same, read_in: "1.52", since: 2026-01-01, basis: "owner 2026-12-06: v1.52 cronograma row v1.01; text changed in v1.34"}
+      - {rule: UB59-10, relation: same, read_in: "1.52", since: 2026-01-01, basis: "owner 2026-12-06: v1.52 cronograma row v1.01"}
+      - {rule: UB59-20, relation: same, read_in: "1.52", since: 2026-01-01, basis: "owner 2026-12-06: v1.52 cronograma row v1.01"}
+      - {rule: UB64-10, relation: same, read_in: "1.52", since: 2026-01-01, basis: "owner 2026-12-06: v1.52 cronograma row v1.01"}
+      - {rule: UB64-20, relation: same, read_in: "1.52", since: 2026-01-01, basis: "owner 2026-12-06: v1.52 cronograma row v1.01; text changed in v1.34"}
+      - {rule: UB68-10, relation: same, read_in: "1.52", since: 2026-01-01, basis: "owner 2026-12-06: v1.52 cronograma row v1.01"}
+      - {rule: UB68-11, relation: same, read_in: "1.52", since: 2026-01-01, basis: "owner 2026-12-06: v1.52 cronograma row v1.01"}
     anomaly: {label: grupo_cst_incoerente, state: planned}
     interpretation: to_validate
 
@@ -193,9 +194,9 @@ rules:
     delta_rule: recompute the tax with the reduction in force (D02 formula)
     grounds: [rtc:PERCENTUAL_REDUCAO]
     nt_refs:
-      - {rule: UB27-10, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30}
-      - {rule: UB46-10, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30}
-      - {rule: UB65-10, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30}
+      - {rule: UB27-10, relation: same, read_in: "1.52", since: 2026-01-01, basis: "owner 2026-12-06: v1.52 cronograma row v1.01"}
+      - {rule: UB46-10, relation: same, read_in: "1.52", since: 2026-01-01, basis: "owner 2026-12-06: v1.52 cronograma row v1.01"}
+      - {rule: UB65-10, relation: same, read_in: "1.52", since: 2026-01-01, basis: "owner 2026-12-06: v1.52 cronograma row v1.01"}
     anomaly: {label: reducao_divergente, state: planned}
     interpretation: to_validate
 
@@ -215,9 +216,9 @@ rules:
     delta_rule: Δ = vBC × (rate in force − declared rate) per tax, before reduction
     grounds: [lc214:art.343, lc214:art.346, rtc:ALIQUOTA_REFERENCIA]
     nt_refs:
-      - {rule: UB18-10, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30}
-      - {rule: UB37-10, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30}
-      - {rule: UB56-10, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30}
+      - {rule: UB18-10, relation: same, read_in: "1.52", since: 2026-01-01, basis: "owner 2026-12-06: v1.52 cronograma row v1.01"}
+      - {rule: UB37-10, relation: same, read_in: "1.52", since: 2026-01-01, basis: "owner 2026-12-06: v1.52 cronograma row v1.01"}
+      - {rule: UB56-10, relation: same, read_in: "1.52", since: 2026-01-01, basis: "owner 2026-12-06: v1.52 cronograma row v1.01"}
     notes: the ZFM/ALC zero-rate exception of UB56-10 is out of scope (no ZFM issuer in the generator).
     anomaly: {label: aliquota_divergente, state: planned}
     interpretation: to_validate
@@ -238,9 +239,9 @@ rules:
     delta_rule: recompute the tax with the correct effective rate (D02 formula)
     grounds: [rtc:TRATAMENTO_TRIBUTARIO.TRTR_EXPRESSAO_ALIQUOTA_EFETIVA]
     nt_refs:
-      - {rule: UB28-10, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30}
-      - {rule: UB47-10, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30}
-      - {rule: UB66-10, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30}
+      - {rule: UB28-10, relation: same, read_in: "1.52", since: 2026-01-01, basis: "owner 2026-12-06: v1.52 cronograma row v1.01"}
+      - {rule: UB47-10, relation: same, read_in: "1.52", since: 2026-01-01, basis: "owner 2026-12-06: v1.52 cronograma row v1.01"}
+      - {rule: UB66-10, relation: same, read_in: "1.52", since: 2026-01-01, basis: "owner 2026-12-06: v1.52 cronograma row v1.01"}
     anomaly: {label: aliquota_efetiva_divergente, state: planned}
     interpretation: to_validate
 
@@ -252,7 +253,8 @@ rules:
     title_pt: base de cálculo do IBS/CBS diferente da composição legal
     check: >-
       vbc_ibscbs = vProd + vServ + vFrete + vSeg + vOutro + vII − vDesc − vPIS − vCOFINS − vICMS − vICMSUFDest − vFCP
-      − vFCPUFDest − vICMSMono − vISSQN + vIS (UB16-10 text, v1.52), tolerance 0.01
+      − vFCPUFDest − vICMSMono − vISSQN + vIS (UB16-10 text, v1.52), tolerance 0.01; PIS-ST is not subtracted when
+      indSomaPISST = 1, nor COFINS-ST when indSomaCOFINSST = 1 (UB16-10 exceptions 1 and 2)
     reads: []
     requires: [vbc_ibscbs, vprod]
     grade: critical
@@ -262,8 +264,9 @@ rules:
     nt_refs:
       - {rule: UB16-10, relation: same, read_in: "1.52", since: null, basis: "rule text: implementação futura, aguardando orientação normativa; absent from v1.60"}
     notes: >-
-      The authorizer never enforced this composition, so the auditor is the only check. The composition itself is
-      the most interpretive rule of the catalog: grade and formula stay provisional until the owner validates them.
+      The authorizer never enforced this composition, so the auditor is the only check. The owner chose the UB16-10
+      formula as the composition to audit for now (2026-12-06, ADR 0014 §5); a later CGIBS/RFB orientation replaces
+      it through a new rule version. The rule stays to_validate: the choice of formula is not a validation.
     anomaly: {label: vbc_composicao_divergente, state: planned}
     interpretation: to_validate
 
@@ -281,9 +284,9 @@ rules:
     delta_rule: Δ = recomputed amount − declared amount, per tax
     grounds: [rtc:TRATAMENTO_TRIBUTARIO.TRTR_EXPRESSAO_TRIBUTO_CALCULADO]
     nt_refs:
-      - {rule: UB35-10, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30}
-      - {rule: UB54-10, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30}
-      - {rule: UB67-10, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30}
+      - {rule: UB35-10, relation: same, read_in: "1.52", since: 2026-01-01, basis: "owner 2026-12-06: v1.52 cronograma row v1.01"}
+      - {rule: UB54-10, relation: same, read_in: "1.52", since: 2026-01-01, basis: "owner 2026-12-06: v1.52 cronograma row v1.01"}
+      - {rule: UB67-10, relation: same, read_in: "1.52", since: 2026-01-01, basis: "owner 2026-12-06: v1.52 cronograma row v1.01"}
     anomaly: {label: valor_tributo_divergente, state: planned}
     interpretation: to_validate
 
@@ -301,7 +304,7 @@ rules:
     delta_rule: Δ = (v_ibs_uf + v_ibs_mun) − v_ibs
     grounds: [nt:UB54a-10]
     nt_refs:
-      - {rule: UB54a-10, relation: same, read_in: "1.52", since: null, basis: "not in the v1.52 cronograma lists: date to confirm"}
+      - {rule: UB54a-10, relation: same, read_in: "1.52", since: 2026-01-01, basis: "owner 2026-12-06: v1.52 cronograma row v1.01 (all rules not marked future)"}
     anomaly: {label: vibs_soma_divergente, state: planned}
     interpretation: to_validate
 
@@ -319,10 +322,10 @@ rules:
     delta_rule: Δ = sum of items − declared total, per tax (note level, n_item null)
     grounds: [nt:W41-10, nt:W46-10, nt:W47-10, nt:W56-10]
     nt_refs:
-      - {rule: W41-10, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30}
-      - {rule: W46-10, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30}
-      - {rule: W47-10, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30}
-      - {rule: W56-10, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30}
+      - {rule: W41-10, relation: same, read_in: "1.52", since: 2026-01-01, basis: "owner 2026-12-06: v1.52 cronograma row v1.01"}
+      - {rule: W46-10, relation: same, read_in: "1.52", since: 2026-01-01, basis: "owner 2026-12-06: v1.52 cronograma row v1.01"}
+      - {rule: W47-10, relation: same, read_in: "1.52", since: 2026-01-01, basis: "owner 2026-12-06: v1.52 cronograma row v1.01"}
+      - {rule: W56-10, relation: same, read_in: "1.52", since: 2026-01-01, basis: "owner 2026-12-06: v1.52 cronograma row v1.01"}
     anomaly: {label: tot_cbs_divergente, state: planted}
     interpretation: to_validate
 
@@ -339,7 +342,7 @@ rules:
     delta: false
     grounds: [nt:W35-10]
     nt_refs:
-      - {rule: W35-10, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30}
+      - {rule: W35-10, relation: same, read_in: "1.52", since: 2026-01-01, basis: "owner 2026-12-06: v1.52 cronograma row v1.01"}
     notes: v1.60 removes W35-10 and makes vBCIBSCBS optional (schema in production on 2026-12-14).
     anomaly: {label: vbc_ibscbs_divergente, state: planted}
     interpretation: to_validate
@@ -360,7 +363,10 @@ rules:
     delta_rule: when the expected CST taxes and the declared does not, Δ = tax at the expected treatment − declared
     grounds: [lc214:incidence-rules]
     nt_refs: []
-    notes: the seed does not exist yet; it is written in milestone 3, each row citing its provision (ADR 0014 §3).
+    notes: >-
+      The seed does not exist yet; it is written in milestone 3, each row citing its provision (ADR 0014 §7). It
+      starts with the import CFOPs only (3xxx, inbound from abroad; owner, 2026-12-06); other groups come later as new
+      seed rows, each a new rule_set_version.
     anomaly: {label: cfop_cst_incoerente, state: planned}
     interpretation: to_validate
 

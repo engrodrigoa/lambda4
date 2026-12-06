@@ -143,8 +143,18 @@ the old entry, so a note is compared with the authorizer rule in force on its `d
 **v1.60 review.** The changed v1.60 rules (17 of the 36 mapped) take effect in 2027, so they do not touch the 2026
 data. They are reviewed in milestone 3, before the 2027 data set.
 
-**Draft dates.** In the draft, every `since` comes from the v1.52 cronograma: row v1.30 puts schema, rules and
-events in production on 2025-11-10, except listed rules. They are marked for confirmation (open question 1).
+**Enforcement date (owner, 2026-12-06).** Every enforced rule has `since: 2026-01-01`.
+* Basis: the v1.52 cronograma row v1.01 ("Aplicação das Regras de Validação: 01/2026"). Its table also gives the
+  new taxes legal value only from 2026-01-01.
+* The run from 2025-10 to 2025-12 (row v1.30, 2025-11-10) was a pilot, a smoke phase, so no authorizer gap is
+  counted before 2026.
+* UB54a-10, missing from the cronograma lists and not marked future, follows the same date.
+
+**Base composition (owner, 2026-12-06).** For now D01 audits the UB16-10 formula (v1.52 text, including its two
+PIS-ST/COFINS-ST exceptions), although the authorizer never enforced it.
+* `since` stays NULL: a D01 finding is never an authorizer gap.
+* A later CGIBS/RFB orientation becomes a new D01 version.
+* Choosing the formula is not a validation: D01 stays `to_validate`.
 
 **What the draft mapping shows,** and design 0002 §4 did not know:
 * **10 of the 17 L0/L1 rules** are rejected by the authorizer with relation `same`, and an eleventh (A02) partly.
@@ -190,17 +200,20 @@ itself leaves those items out (catalog C02).
 
 * **CFOP × CST (F01)** is a small YAML seed next to the catalog (`pipelines/nfe/rules/cfop_cst.yml`), written in
   milestone 3. Each row has a CFOP group, the allowed CSTs and its provision; it starts `to_validate`.
+  * **Scope:** it starts with the import CFOPs only (3xxx, the importer's inbound note; owner, 2026-12-06). Other
+    groups come later, each as new seed rows and a new `rule_set_version`.
+  * **What it needs from the generator:** today the generator has no import note. Milestone 3 adds inbound import
+    notes (`tpNF` 0, `idDest` 3, CFOP 3101/3102, foreign sender) with the import tax per item (`vII`).
+  * **What it needs from silver:** silver has no item `vII` yet. The contract gains `v_ii`, which D01 also reads
+    (its formula adds `vII`).
 * Any further seed follows the same pattern: a reviewed file in the repository, loaded into `nfe_ref`, cited by the
   rules that read it.
 
-## Open questions for the owner
+## Questions for the owner
 
-1. **Enforcement dates.** Did the authorizer reject the IBS/CBS rules (UB14, UB18/37/56, UB27/46/65, UB35/54/67,
-   W41–W56) in production from 2025-11-10? The v1.52 cronograma says so in row v1.30. Its row v1.01 says
-   "Aplicação das Regras de Validação: 01/2026". The answer only moves `since` dates in the catalog.
-2. **Base composition (D01).** Is the UB16-10 formula the composition to audit, absent from v1.60 and never enforced
-   ("aguardando orientação normativa")? Or is there a later orientation (CGIBS/RFB) to follow?
-3. **CFOP × CST (F01).** Which CFOP groups matter first for GO? The seed starts small.
+1. **Enforcement dates.** Settled 2026-12-06: production from 2026-01-01; 2025 was a pilot (§5).
+2. **Base composition (D01).** Settled 2026-12-06: the UB16-10 formula for now (§5).
+3. **CFOP × CST (F01).** Settled 2026-12-06: the seed starts with the import CFOPs (3xxx) only (§7).
 
 ## Alternatives considered
 
@@ -228,7 +241,7 @@ itself leaves those items out (catalog C02).
   * `nt_fetch.py`;
   * `ALIQUOTA_REFERENCIA` / `TRIBUTO` in the RTC contract;
   * `nfe_ref.rule_catalog` and `rate_seed`;
-  * the CFOP × CST seed;
+  * the CFOP × CST seed (imports first), the generator's import notes and silver `v_ii`;
   * the catalog lock test;
   * the generator's fiscal anomaly matrix.
 * **Design 0002 §4** keeps the catalog's intent. The rule list now lives in `catalog.yml`. Splitting E01 (amount

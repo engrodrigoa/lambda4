@@ -206,6 +206,10 @@ An open point to settle with the NT: rules the authorizer already rejects in pro
 * The mapping to NT 2025.002 (v1.52) shows the authorizer rejects 10 of the 17 L0/L1 rules (A01, A03–A05, C01–C03,
   D02, E01, E02) and part of A02. A finding on those is flagged `authorizer_gap`.
 * B01, B02, D01 (the base composition, never enforced by the NT), F01, F02 and S01 have no NT counterpart.
+* Owner's answers (2026-12-06):
+  * the authorizer has enforced the rules since 2026-01-01, and 2025 was a pilot;
+  * D01 audits the UB16-10 formula for now;
+  * the F01 seed starts with the import CFOPs (3xxx) only, so the generator gains import notes (ADR 0014 §7).
 * E01 is split: E01 for the amount totals, E02 (minor) for the base total, which v1.60 makes optional.
 
 ---
