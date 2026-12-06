@@ -24,7 +24,7 @@ NOW = datetime(2026, 12, 5, 15, 0, tzinfo=UTC)
 
 @pytest.fixture
 def env(lake, spark, tmp_path):
-    for db in ("nfe_bronze", "nfe_silver", "nfe_eval", "ctrl", "audit"):
+    for db in ("nfe_bronze", "nfe_silver", "nfe_ref", "nfe_eval", "ctrl", "audit"):
         spark.sql(f"DROP DATABASE IF EXISTS {db} CASCADE")
     nl = NfeLanding(tmp_path / "landing" / "nfe")
     return nl, DeltaCtrl(spark).ensure(), Quarantine(spark).ensure()

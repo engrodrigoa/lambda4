@@ -114,6 +114,15 @@ SEVERITY: dict[str, Severity] = {
     "nfe.gate_silver_truth": Severity.BLOCK,            # gate: silver x truth, recall 100 %, 0 false positives
     "nfe.reconcile_counts": Severity.BLOCK,             # custody = bronze = silver + quarantine + resends, re-read
     "nfe.storage_budget": Severity.WARN,                # project storage above 80 % of NFE_STORAGE_BUDGET_GIB (D2)
+    # nfe05_ref_sync (milestone 3, ADR 0014): the reference the audit reads
+    "nfe.ref_source_counts": Severity.BLOCK,            # ref_rtc rows = what ctrl.rtc_carga recorded at load
+    "nfe.ref_key_unique": Severity.BLOCK,               # the source id of every mirrored row is present and unique
+    "nfe.ref_version_order": Severity.BLOCK,            # the RTC version is not older than the last one mirrored
+    "nfe.ref_parity": Severity.BLOCK,                   # current Delta mirror = ref_rtc (content digest per table)
+    "nfe.ref_ncm_prefix": Severity.WARN,                # NCM list codes are 2-8 digits (prefix match of rule B01)
+    "nfe.rate_seed_provision": Severity.WARN,           # a current reference rate without its LC 214 provision
+    "nfe.rule_set_unbumped": Severity.BLOCK,            # same rule_set_version in the lake with another content
+    "nfe.rule_set_unlocked": Severity.WARN,             # rule_set.lock.json does not pin the content of the version
 }
 
 

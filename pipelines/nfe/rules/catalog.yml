@@ -22,7 +22,7 @@
 #   finding: design 0003 §5).
 
 catalog: nfe-auditor-rules
-rule_set_version: 0.1.0
+rule_set_version: 0.2.0
 status: draft
 nt:
   document: NT 2025.002 RTC (NF-e/NFC-e, IBS, CBS, IS)
@@ -35,7 +35,16 @@ law:
   law_version: 688c11ab8f25
 reference:
   rtc: calculadora-rtc-regime-regular (ref_rtc), release 1.7.3, migration V0074
-  rate_seed: nfe_ref.rate_seed (ADR 0014 §3)
+  rate_seed: nfe_ref.rate_seed (ADR 0014 §6, a view over the RTC mirror)
+# Provision behind each reference rate of the RTC (ADR 0014 §6): a rate row whose validity falls inside a window gets
+# that window's provision; a rate without one is a WARN at sync (nfe.rate_seed_provision).
+rate_provisions:
+  - {taxes: [cbs], from: 2026-01-01, to: 2026-12-31, provision: "lc214:art.346"}
+  - {taxes: [ibs_uf, ibs_mun], from: 2026-01-01, to: 2026-12-31, provision: "lc214:art.343"}
+  - {taxes: [ibs_uf, ibs_mun], from: 2027-01-01, to: 2028-12-31, provision: "lc214:art.344"}
+# Seeds that belong to the rule set: their content is part of the rule set's content hash (rule_set.lock.json).
+seeds:
+  cfop_cst: pipelines/nfe/rules/cfop_cst.yml
 taxes: [cbs, ibs_uf, ibs_mun]
 grades: [critical, major, minor, review]
 
@@ -47,7 +56,7 @@ rules:
     title: cClassTrib exists
     title_pt: cClassTrib inexistente na tabela
     check: the item's cClassTrib exists in the RTC table (any version, any validity)
-    reads: [nfe_ref.cclasstrib]
+    reads: [nfe_ref.rtc_classificacao_tributaria]
     requires: [cclasstrib]
     grade: critical
     delta: false
@@ -64,7 +73,7 @@ rules:
     title: cClassTrib in force on the issue date
     title_pt: cClassTrib fora da vigência na data de emissão
     check: the cClassTrib row has valid_from <= dhEmi < valid_to, in the RTC version being audited
-    reads: [nfe_ref.cclasstrib]
+    reads: [nfe_ref.rtc_classificacao_tributaria]
     requires: [cclasstrib, dh_emissao]
     grade: critical
     delta: false
@@ -84,7 +93,7 @@ rules:
     title: CST is the CST of the cClassTrib
     title_pt: CST incompatível com o cClassTrib
     check: cst_ibscbs equals the CST bound to the cClassTrib in force on dhEmi
-    reads: [nfe_ref.cclasstrib, nfe_ref.situacao_tributaria]
+    reads: [nfe_ref.rtc_classificacao_tributaria, nfe_ref.rtc_situacao_tributaria]
     requires: [cst_ibscbs, cclasstrib, dh_emissao]
     grade: critical
     delta: false
@@ -101,7 +110,7 @@ rules:
     title: cClassTrib allowed on NF-e (model 55)
     title_pt: cClassTrib não permitido na NF-e
     check: the cClassTrib is bound to DF-e type NF-e in the RTC
-    reads: [nfe_ref.tipo_dfe_classificacao]
+    reads: [nfe_ref.rtc_tipo_dfe_classificacao, nfe_ref.rtc_tipo_dfe]
     requires: [cclasstrib, dh_emissao]
     grade: major
     delta: false
@@ -120,7 +129,7 @@ rules:
     check: >-
       gRed, gDif and gTribRegular are present when the CST indicator demands them and absent when it forbids them
       (situacao_tributaria.sitr_ind_gred / sitr_ind_gdif; cClassTrib indicator for gTribRegular)
-    reads: [nfe_ref.situacao_tributaria, nfe_ref.cclasstrib]
+    reads: [nfe_ref.rtc_situacao_tributaria, nfe_ref.rtc_classificacao_tributaria]
     requires: [cst_ibscbs, dh_emissao]
     grade: major
     delta: false
@@ -152,7 +161,7 @@ rules:
     check: >-
       when the cClassTrib in force on dhEmi carries an NCM list, the item's NCM matches one of its prefixes and no
       exception; codes without a list are not judged here (they go to L2, S01)
-    reads: [nfe_ref.ncm_aplicavel, nfe_ref.excecao_ncm_aplicavel]
+    reads: [nfe_ref.rtc_ncm_aplicavel, nfe_ref.rtc_excecao_ncm_aplicavel]
     requires: [ncm, cclasstrib, dh_emissao]
     grade: critical
     delta: true
@@ -170,7 +179,7 @@ rules:
     title: annex item behind the cClassTrib in force on the issue date
     title_pt: item de anexo da LC 214 fora da vigência na data de emissão
     check: the annex item the cClassTrib points to is valid on dhEmi
-    reads: [nfe_ref.anexo]
+    reads: [nfe_ref.rtc_anexo]
     requires: [cclasstrib, dh_emissao]
     grade: major
     delta: true
@@ -187,7 +196,7 @@ rules:
     title: rate reduction equals the reduction in force
     title_pt: percentual de redução diferente do vigente para o cClassTrib
     check: p_red_aliq_ibs_uf, p_red_aliq_ibs_mun and p_red_aliq_cbs equal the reduction of the cClassTrib in force on dhEmi
-    reads: [nfe_ref.percentual_reducao]
+    reads: [nfe_ref.rtc_percentual_reducao]
     requires: [cclasstrib, dh_emissao]
     grade: critical
     delta: true
@@ -209,7 +218,7 @@ rules:
     check: >-
       p_ibs_uf, p_ibs_mun and p_cbs equal the rate_seed row in force on dhEmi; not judged when the cClassTrib carries
       the regular-taxation indicator (rate must be 0), or for returns and credit notes of types 03/04/06
-    reads: [nfe_ref.rate_seed, nfe_ref.cclasstrib]
+    reads: [nfe_ref.rate_seed, nfe_ref.rtc_classificacao_tributaria]
     requires: [p_ibs_uf, p_ibs_mun, p_cbs, dh_emissao]
     grade: critical
     delta: true
@@ -232,7 +241,7 @@ rules:
     check: >-
       p_aliq_efet = rate × (1 − p_red_aliq / 100), 4 decimal places rounded (government-purchase reducer out of scope),
       per tax
-    reads: [nfe_ref.tratamento_tributario]
+    reads: [nfe_ref.rtc_tratamento_classificacao, nfe_ref.rtc_tratamento_tributario]
     requires: [p_ibs_uf, p_ibs_mun, p_cbs]
     grade: major
     delta: true
@@ -354,19 +363,20 @@ rules:
     title: CFOP nature agrees with the CST
     title_pt: natureza do CFOP incompatível com o CST
     check: >-
-      the (CFOP group, CST) pair is allowed by the CFOP × CST seed (e.g. a transfer with a taxed CST, a sale with a
-      non-incidence CST)
-    reads: [nfe_ref.cfop_cst_seed]
-    requires: [cfop, cst_ibscbs]
+      for an item whose CFOP falls in a group of the CFOP × CST seed (cfop_cst.yml), the cClassTrib is allowed on the
+      group's document type on dhEmi (RTC TIPO_DFE_CLASSIFICACAO): an inbound import (3xxx) must carry a
+      classification allowed on the Duimp. Items outside every group are not judged (coverage)
+    reads: [nfe_ref.cfop_cst_seed, nfe_ref.rtc_tipo_dfe_classificacao, nfe_ref.rtc_tipo_dfe, nfe_ref.rtc_classificacao_tributaria]
+    requires: [cfop, cclasstrib, tp_nf, dh_emissao]
     grade: major
-    delta: true
-    delta_rule: when the expected CST taxes and the declared does not, Δ = tax at the expected treatment − declared
-    grounds: [lc214:incidence-rules]
+    delta: false
+    grounds: [lc214:art.63, lc214:art.65-78, rtc:TIPO_DFE_CLASSIFICACAO]
     nt_refs: []
     notes: >-
-      The seed does not exist yet; it is written in milestone 3, each row citing its provision (ADR 0014 §7). It
-      starts with the import CFOPs only (3xxx, inbound from abroad; owner, 2026-12-06); other groups come later as new
-      seed rows, each a new rule_set_version.
+      The seed (cfop_cst.yml, ADR 0014 §7) starts with the import CFOPs only (3xxx, inbound from abroad; owner,
+      2026-12-06); other groups come later as new seed entries, each a new rule_set_version. No Δ: the rule says the
+      classification is not allowed for the operation, not which one is; the expected tax comes from the auditor's
+      review.
     anomaly: {label: cfop_cst_incoerente, state: planned}
     interpretation: to_validate
 
@@ -401,7 +411,7 @@ rules:
     check: >-
       the LLM picks among SQL-filtered candidates (in force, NF-e-allowed, NCM-compatible) and cites the provision;
       a different pick is a suggestion, never a finding (ADR 0017)
-    reads: [nfe_ref.cclasstrib, nfe_ref.ncm_aplicavel, ai.lc214_dispositivo]
+    reads: [nfe_ref.rtc_classificacao_tributaria, nfe_ref.rtc_ncm_aplicavel, ai.lc214_dispositivo]
     requires: [xprod, ncm, cclasstrib, dh_emissao]
     grade: review
     delta: true

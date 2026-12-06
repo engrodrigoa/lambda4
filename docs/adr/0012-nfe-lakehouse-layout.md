@@ -268,3 +268,28 @@ issue month, ground truth isolated). What the implementation fixed or changed, w
   `batch_id` too.
 * **`nfe_eval.silver_gate`**: one row per batch × anomaly × gate run (planted, caught, false positives), next to
   `nfe_eval.manifest`.
+
+## Amendment (2026-12-06, milestone 3a: the reference mirror as built)
+
+§3 left open whether `pipelines/commons/scd2.py` fits the table-version axis. It does not, and the gap is closed
+without changing the §3 columns:
+
+* **`_rtc_seq` = `ctrl.rtc_carga.carga_id`** of the load whose content `ref_rtc` holds. It is monotonic in load order
+  but not consecutive: when several loads happen between two syncs, only the last one is mirrored. `scd2.py`
+  assumes consecutive months (`valid_to = M − 1`) and millions of rows, so it is not used here.
+* **`_valid_to_seq` is exclusive:** it is the version that replaced or removed the row. As of version `s`:
+  `_valid_from_seq <= s AND (_valid_to_seq IS NULL OR _valid_to_seq > s)`. The re-audit scope of a new version `s`
+  is the rows with `_valid_from_seq = s` or `_valid_to_seq = s` (ADR 0013 §4).
+* **The SCD2 is computed in Python** (`pipelines/nfe/reference.py`, `apply_snapshot`) and each table is rewritten in
+  one Delta commit. The largest table has ~1.4 k rows per version, so a MERGE buys nothing. Changes are detected by
+  a sha256 of the non-null data columns (`_row_hash`), so a column a release adds empty does not change every row.
+* **The key of each table is the source's own id column** (`cltr_id`, `ncma_id`...): the calculator's Flyway scripts
+  update rows by id. Twelve tables are mirrored, exactly those the catalog reads (`nfe_ref.rtc_<table>`).
+* **`nfe_ref.rtc_version`** holds one row per mirrored version (sha, release, row counts, changes per table, digest per
+  table), written last: a version is complete once its row exists.
+* **Parity** (design 0003 §3.1, lane 4) runs on every sync. The digest of the current Delta rows must equal the
+  digest of the Postgres snapshot, table by table (BLOCK `nfe.ref_parity`). The snapshot is read in one
+  repeatable-read transaction and checked against the counts `rtc02` recorded before anything is written (BLOCK
+  `nfe.ref_source_counts`).
+* The task is `pipelines/nfe/nfe05_ref_sync.py`. It joins the `nfe_audit` DAG in milestone 3c; until then it runs by
+  hand. The rtc_ref DAG emits the new asset `RTC_REF` from `load_reference`, only when a version was loaded.

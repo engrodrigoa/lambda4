@@ -1,6 +1,6 @@
 # ADR 0013 — NF-e fiscal findings: grain, grades, Δ, append-only with supersede, re-audit scope
 
-**Status:** proposed (2026-12-06). Project 4 (AI tax-auditor), required before milestone 3 of
+**Status:** accepted (owner, 2026-12-06: merge of PR #26; proposed the same day). Project 4 (AI tax-auditor), required before milestone 3 of
 [design 0003](../design/0003-nfe-auditor-swimlanes.md). The rules that produce the findings are
 [ADR 0014](0014-nfe-rule-catalog-and-rate-seed.md); the tables live where [ADR 0012](0012-nfe-lakehouse-layout.md) §2
 put them (`nfe_findings`, `s3://gold/nfe_findings/`).

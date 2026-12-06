@@ -1,8 +1,8 @@
 # ADR 0014 — NF-e rule catalog and rate seed as versioned data, mapped to NT 2025.002
 
-**Status:** proposed (2026-12-06). Project 4 (AI tax-auditor), required before milestone 3 of
+**Status:** accepted (owner, 2026-12-06: merge of PR #26; proposed the same day). Project 4 (AI tax-auditor), required before milestone 3 of
 [design 0003](../design/0003-nfe-auditor-swimlanes.md). Findings model: [ADR 0013](0013-nfe-fiscal-findings-model.md).
-Draft data in this change: `pipelines/nfe/rules/catalog.yml` (19 rules) and `pipelines/nfe/rules/nt_2025_002_index.csv`.
+Draft data in this change: `pipelines/nfe/rules/catalog.yml` (18 rules: 17 L0/L1 + S01) and `pipelines/nfe/rules/nt_2025_002_index.csv`.
 
 ## Context
 
@@ -232,7 +232,7 @@ itself leaves those items out (catalog C02).
 ## Consequences
 
 * **Draft data in the repository,** not read by any code yet:
-  * `pipelines/nfe/rules/catalog.yml` (19 rules, rule set 0.1.0, every rule `to_validate`);
+  * `pipelines/nfe/rules/catalog.yml` (18 rules, rule set 0.1.0, every rule `to_validate`);
   * `pipelines/nfe/rules/nt_2025_002_index.csv` (624 rows);
   * `pipelines/nfe/rules/nt_index.py`;
   * `tests/test_nfe_rule_catalog.py`, which checks the catalog's shape and that every NT reference exists in the
@@ -252,3 +252,28 @@ itself leaves those items out (catalog C02).
   * the index diff;
   * new `nt_refs` entries;
   * a new `rule_set_version` when a check changes.
+
+## Amendment (2026-12-06, milestone 3a as built)
+
+* **RTC contract v3:** `ALIQUOTA_REFERENCIA` joined `flyway_replay.EXPORT_TABLES` (floor 2 rows), and
+  `CONTRACT_VERSION` = 3 reloaded release 1.7.3 into `ref_rtc` (carga 2). `TRIBUTO` was already there.
+* **`nfe_ref.rate_seed` is a view, not a table.** It joins the mirrored `ALIQUOTA_REFERENCIA` and `TRIBUTO` (both
+  SCD2 by `_rtc_seq`). The provision of each rate comes from `rate_provisions` in `catalog.yml`. With no `manual`
+  row needed for 2026, a view cannot drift from the RTC. A rate without a provision is a WARN
+  (`nfe.rate_seed_provision`).
+  * Current rows: CBS 0.9, IBS-UF 0.1 and IBS-Mun 0, from 2026-01-01 to 2026-12-31, with arts. 346 / 343.
+* **Rule set = catalog + seeds, content-addressed.**
+  * `rule_set_sha` is the sha256 of the parsed `catalog.yml` and of its seeds, so comments do not count.
+  * `pipelines/nfe/rules/rule_set.lock.json` pins the sha of each `rule_set_version`. This is the lock test of §3
+    (`tests/test_nfe_reference.py`). `python -m pipelines.nfe.reference` pins a new version and refuses to rewrite a
+    pinned one.
+  * In the lake, `nfe_ref.rule_set` holds one row per version (`promoted` false until the auditor gate, ADR 0013 §6),
+    `nfe_ref.rule_catalog` one row per rule × version, and `nfe_ref.cfop_cst_seed` one row per CFOP group × version.
+  * The same version arriving with another content BLOCKs (`nfe.rule_set_unbumped`).
+* **Catalog 0.2.0:**
+  * `reads` name the real mirror tables (`nfe_ref.rtc_*`);
+  * `rate_provisions` and `seeds` are added;
+  * F01 is grounded in the RTC, not in a CST list written by hand. An inbound import (CFOP 3xxx, `cfop_cst.yml`,
+    owner 2026-12-06) must carry a cClassTrib the RTC allows on the Duimp (`TIPO_DFE_CLASSIFICACAO`). In release
+    1.7.3 that is 62 classifications, against 419 rows for all document types. F01 has no Δ.
+* **The catalog has 18 rules** (17 L0/L1 + S01). "19" in the first draft of this ADR was a miscount.

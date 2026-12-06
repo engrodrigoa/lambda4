@@ -1,0 +1,28 @@
+# CFOP × classification seed of rule F01 (ADR 0014 §7). DRAFT, part of the rule set: changing it changes the
+# rule set's content hash, so it needs a new `rule_set_version` in catalog.yml (rule_set.lock.json guards it).
+#
+# Scope decided by the owner (2026-12-06): the import CFOPs only (3xxx: the importer's inbound note). Other groups
+# come later as new entries, each a new rule set version.
+#
+# A group does not list CSTs by hand. It names the RTC document type whose allowed classifications apply to the
+# operation: an import is declared on the Duimp, so an inbound import note must carry a cClassTrib the RTC allows on
+# the Duimp (`TIPO_DFE_CLASSIFICACAO`, in force on dhEmi). The list is then official data with its own versions, and
+# a new RTC release re-audits the items it changes (ADR 0013 §4).
+#
+#   group           stable id of the CFOP group (cited by the finding's evidence)
+#   cfop            regular expression on the 4-digit CFOP
+#   tp_nf           the direction the group applies to (0 inbound, 1 outbound)
+#   allowed_on_dfe  TIPO_DFE.TPDF_SIGLA whose classifications are allowed for this group
+#   provision       LC 214 provisions behind the group
+#   interpretation  to_validate | validated (only the owner validates; same rule as catalog.yml)
+
+seed: cfop-cst
+groups:
+  - group: importacao_bens
+    title: inbound import of goods
+    title_pt: entrada de mercadoria importada
+    cfop: "^3[0-9]{3}$"
+    tp_nf: "0"
+    allowed_on_dfe: Duimp
+    provision: lc214:art.63, lc214:art.65-78
+    interpretation: to_validate
