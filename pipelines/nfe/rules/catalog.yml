@@ -1,0 +1,406 @@
+# Rule catalog of the NF-e AI tax-auditor (ADR 0014). DRAFT: no code reads it before milestone 3.
+#
+# One entry per deterministic rule (L0 form, L1 reference) and the L2 semantic rule. A finding cites
+# `rule_id` + `version` + `rule_set_version` (ADR 0013). Changing what a rule checks bumps its `version` and the set's
+# `rule_set_version`; the change is reviewed as a diff (design 0002 §4).
+#
+# Every rule starts `to_validate`: only the owner, as the tax specialist, moves a rule to `validated` (with date and
+# note). Findings of a rule `to_validate` appear in reports flagged "regra a validar" and can never be cited by a
+# self-regularization notice (ADR 0014 §4).
+#
+# nt_refs: the NT 2025.002 rules that check the same thing at authorization (index: nt_2025_002_index.csv).
+#   relation  same = the authorizer rejects exactly this; partial = it rejects part of it.
+#   read_in   the NT version whose text was read for the mapping.
+#   since     first day the rejection applies in production (null = not enforced: "implementação futura").
+#             A finding on an item issued on or after `since`, with relation `same`, is an authorizer gap:
+#             the note should not have been authorized (ADR 0013 §3).
+#   basis     where `since` comes from. All dates below come from the cronograma of v1.52 (row v1.30: rules in
+#             production on 2025-11-10) and must be confirmed (ADR 0014, open question 1).
+# anomaly: label the generator writes in the ground truth for this rule (planted = exists today; planned = milestone 3).
+# requires: silver columns (nfe_silver.item / nota) without which the rule does not judge the item (coverage, not a
+#   finding: design 0003 §5).
+
+catalog: nfe-auditor-rules
+rule_set_version: 0.1.0
+status: draft
+nt:
+  document: NT 2025.002 RTC (NF-e/NFC-e, IBS, CBS, IS)
+  index: pipelines/nfe/rules/nt_2025_002_index.csv
+  versions:
+    "1.52": {published: 2026-10-01, sha256: 54ed893327040a20a4a3c0562d342953542a1dc98e55d73dbe607d6c13d3d416}
+    "1.60": {published: 2026-12-04, sha256: b69b3f471ca3c9b9ade0a2c7d3201c7757e5b1771c9dca38a3eedf0912179df1}
+law:
+  document: LC 214/2025 (compiled, Câmara)
+  law_version: 688c11ab8f25
+reference:
+  rtc: calculadora-rtc-regime-regular (ref_rtc), release 1.7.3, migration V0074
+  rate_seed: nfe_ref.rate_seed (ADR 0014 §3)
+taxes: [cbs, ibs_uf, ibs_mun]
+grades: [critical, major, minor, review]
+
+rules:
+  - id: A01
+    version: 1
+    family: classification
+    level: L1
+    title: cClassTrib exists
+    title_pt: cClassTrib inexistente na tabela
+    check: the item's cClassTrib exists in the RTC table (any version, any validity)
+    reads: [nfe_ref.cclasstrib]
+    requires: [cclasstrib]
+    grade: critical
+    delta: false
+    grounds: [rtc:CLASSIFICACAO_TRIBUTARIA]
+    nt_refs:
+      - {rule: UB14-10, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30}
+    anomaly: {label: cclasstrib_inexistente, state: planned}
+    interpretation: to_validate
+
+  - id: A02
+    version: 1
+    family: classification
+    level: L1
+    title: cClassTrib in force on the issue date
+    title_pt: cClassTrib fora da vigência na data de emissão
+    check: the cClassTrib row has valid_from <= dhEmi < valid_to, in the RTC version being audited
+    reads: [nfe_ref.cclasstrib]
+    requires: [cclasstrib, dh_emissao]
+    grade: critical
+    delta: false
+    grounds: [rtc:CLASSIFICACAO_TRIBUTARIA.CLTR_INICIO_VIGENCIA, rtc:CLASSIFICACAO_TRIBUTARIA.CLTR_FIM_VIGENCIA]
+    nt_refs:
+      - {rule: UB14-10, relation: partial, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30}
+    notes: >-
+      The authorizer judges with the table it holds at authorization; a later table version that closes or opens a
+      validity window is caught only here (re-audit, P7).
+    anomaly: {label: cclasstrib_fora_vigencia, state: planned}
+    interpretation: to_validate
+
+  - id: A03
+    version: 1
+    family: classification
+    level: L1
+    title: CST is the CST of the cClassTrib
+    title_pt: CST incompatível com o cClassTrib
+    check: cst_ibscbs equals the CST bound to the cClassTrib in force on dhEmi
+    reads: [nfe_ref.cclasstrib, nfe_ref.situacao_tributaria]
+    requires: [cst_ibscbs, cclasstrib, dh_emissao]
+    grade: critical
+    delta: false
+    grounds: [rtc:CLASSIFICACAO_TRIBUTARIA.CLTR_SITR_ID]
+    nt_refs:
+      - {rule: UB14-20, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30}
+    anomaly: {label: cclasstrib_incoerente, state: planted}
+    interpretation: to_validate
+
+  - id: A04
+    version: 1
+    family: classification
+    level: L1
+    title: cClassTrib allowed on NF-e (model 55)
+    title_pt: cClassTrib não permitido na NF-e
+    check: the cClassTrib is bound to DF-e type NF-e in the RTC
+    reads: [nfe_ref.tipo_dfe_classificacao]
+    requires: [cclasstrib, dh_emissao]
+    grade: major
+    delta: false
+    grounds: [rtc:TIPO_DFE_CLASSIFICACAO]
+    nt_refs:
+      - {rule: UB14-25, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30}
+    anomaly: {label: cclasstrib_nao_nfe, state: planned}
+    interpretation: to_validate
+
+  - id: A05
+    version: 1
+    family: classification
+    level: L1
+    title: groups required or forbidden by the CST
+    title_pt: grupo exigido ou vedado pelo CST (redução, diferimento, tributação regular)
+    check: >-
+      gRed, gDif and gTribRegular are present when the CST indicator demands them and absent when it forbids them
+      (situacao_tributaria.sitr_ind_gred / sitr_ind_gdif; cClassTrib indicator for gTribRegular)
+    reads: [nfe_ref.situacao_tributaria, nfe_ref.cclasstrib]
+    requires: [cst_ibscbs, dh_emissao]
+    grade: major
+    delta: false
+    grounds: [rtc:SITUACAO_TRIBUTARIA.SITR_IND_GRED, rtc:SITUACAO_TRIBUTARIA.SITR_IND_GDIF]
+    nt_refs:
+      - {rule: UB22-10, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30}
+      - {rule: UB22-20, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30}
+      - {rule: UB26-10, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30}
+      - {rule: UB26-20, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30 (text changed in v1.34)}
+      - {rule: UB40-10, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30}
+      - {rule: UB40-20, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30}
+      - {rule: UB45-10, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30}
+      - {rule: UB45-20, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30 (text changed in v1.34)}
+      - {rule: UB59-10, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30}
+      - {rule: UB59-20, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30}
+      - {rule: UB64-10, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30}
+      - {rule: UB64-20, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30 (text changed in v1.34)}
+      - {rule: UB68-10, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30}
+      - {rule: UB68-11, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30}
+    anomaly: {label: grupo_cst_incoerente, state: planned}
+    interpretation: to_validate
+
+  - id: B01
+    version: 1
+    family: product
+    level: L1
+    title: NCM compatible with the cClassTrib's NCM list
+    title_pt: NCM incompatível com a lista de NCM do cClassTrib
+    check: >-
+      when the cClassTrib in force on dhEmi carries an NCM list, the item's NCM matches one of its prefixes and no
+      exception; codes without a list are not judged here (they go to L2, S01)
+    reads: [nfe_ref.ncm_aplicavel, nfe_ref.excecao_ncm_aplicavel]
+    requires: [ncm, cclasstrib, dh_emissao]
+    grade: critical
+    delta: true
+    delta_rule: when the declared code reduces the rate, Δ = tax at the full rate − declared tax
+    grounds: [rtc:NCM_APLICAVEL, rtc:EXCECAO_NCM_APLICAVEL, lc214:annexes]
+    nt_refs: []
+    notes: the authorizer does not cross NCM with cClassTrib (only the ZFM/ALC NCM list of UB66a-20 and UB56-10).
+    anomaly: {label: ncm_fora_lista, state: planned}
+    interpretation: to_validate
+
+  - id: B02
+    version: 1
+    family: product
+    level: L1
+    title: annex item behind the cClassTrib in force on the issue date
+    title_pt: item de anexo da LC 214 fora da vigência na data de emissão
+    check: the annex item the cClassTrib points to is valid on dhEmi
+    reads: [nfe_ref.anexo]
+    requires: [cclasstrib, dh_emissao]
+    grade: major
+    delta: true
+    delta_rule: Δ = tax at the full rate − declared tax
+    grounds: [rtc:ANEXO, lc214:annexes]
+    nt_refs: []
+    anomaly: {label: anexo_fora_vigencia, state: planned}
+    interpretation: to_validate
+
+  - id: C01
+    version: 1
+    family: rate
+    level: L1
+    title: rate reduction equals the reduction in force
+    title_pt: percentual de redução diferente do vigente para o cClassTrib
+    check: p_red_aliq_ibs_uf, p_red_aliq_ibs_mun and p_red_aliq_cbs equal the reduction of the cClassTrib in force on dhEmi
+    reads: [nfe_ref.percentual_reducao]
+    requires: [cclasstrib, dh_emissao]
+    grade: critical
+    delta: true
+    delta_rule: recompute the tax with the reduction in force (D02 formula)
+    grounds: [rtc:PERCENTUAL_REDUCAO]
+    nt_refs:
+      - {rule: UB27-10, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30}
+      - {rule: UB46-10, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30}
+      - {rule: UB65-10, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30}
+    anomaly: {label: reducao_divergente, state: planned}
+    interpretation: to_validate
+
+  - id: C02
+    version: 1
+    family: rate
+    level: L1
+    title: rates equal the reference rate of the period
+    title_pt: alíquota diferente da alíquota de referência do período
+    check: >-
+      p_ibs_uf, p_ibs_mun and p_cbs equal the rate_seed row in force on dhEmi; not judged when the cClassTrib carries
+      the regular-taxation indicator (rate must be 0), or for returns and credit notes of types 03/04/06
+    reads: [nfe_ref.rate_seed, nfe_ref.cclasstrib]
+    requires: [p_ibs_uf, p_ibs_mun, p_cbs, dh_emissao]
+    grade: critical
+    delta: true
+    delta_rule: Δ = vBC × (rate in force − declared rate) per tax, before reduction
+    grounds: [lc214:art.343, lc214:art.346, rtc:ALIQUOTA_REFERENCIA]
+    nt_refs:
+      - {rule: UB18-10, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30}
+      - {rule: UB37-10, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30}
+      - {rule: UB56-10, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30}
+    notes: the ZFM/ALC zero-rate exception of UB56-10 is out of scope (no ZFM issuer in the generator).
+    anomaly: {label: aliquota_divergente, state: planned}
+    interpretation: to_validate
+
+  - id: C03
+    version: 1
+    family: rate
+    level: L0
+    title: effective rate follows the treatment formula
+    title_pt: alíquota efetiva calculada incorretamente
+    check: >-
+      p_aliq_efet = rate × (1 − p_red_aliq / 100), 4 decimal places rounded (government-purchase reducer out of scope),
+      per tax
+    reads: [nfe_ref.tratamento_tributario]
+    requires: [p_ibs_uf, p_ibs_mun, p_cbs]
+    grade: major
+    delta: true
+    delta_rule: recompute the tax with the correct effective rate (D02 formula)
+    grounds: [rtc:TRATAMENTO_TRIBUTARIO.TRTR_EXPRESSAO_ALIQUOTA_EFETIVA]
+    nt_refs:
+      - {rule: UB28-10, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30}
+      - {rule: UB47-10, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30}
+      - {rule: UB66-10, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30}
+    anomaly: {label: aliquota_efetiva_divergente, state: planned}
+    interpretation: to_validate
+
+  - id: D01
+    version: 1
+    family: base
+    level: L0
+    title: IBS/CBS base follows the base composition
+    title_pt: base de cálculo do IBS/CBS diferente da composição legal
+    check: >-
+      vbc_ibscbs = vProd + vServ + vFrete + vSeg + vOutro + vII − vDesc − vPIS − vCOFINS − vICMS − vICMSUFDest − vFCP
+      − vFCPUFDest − vICMSMono − vISSQN + vIS (UB16-10 text, v1.52), tolerance 0.01
+    reads: []
+    requires: [vbc_ibscbs, vprod]
+    grade: critical
+    delta: true
+    delta_rule: Δ = (expected base − declared base) × effective rate, per tax
+    grounds: [lc214:base-rules, nt:UB16-10]
+    nt_refs:
+      - {rule: UB16-10, relation: same, read_in: "1.52", since: null, basis: "rule text: implementação futura, aguardando orientação normativa; absent from v1.60"}
+    notes: >-
+      The authorizer never enforced this composition, so the auditor is the only check. The composition itself is
+      the most interpretive rule of the catalog: grade and formula stay provisional until the owner validates them.
+    anomaly: {label: vbc_composicao_divergente, state: planned}
+    interpretation: to_validate
+
+  - id: D02
+    version: 1
+    family: amount
+    level: L0
+    title: tax amount = base × effective rate − deferral − refund
+    title_pt: valor do tributo diferente do calculado
+    check: v_ibs_uf, v_ibs_mun, v_cbs = vbc_ibscbs × (p_aliq_efet or rate) / 100 − v_dif − v_devtrib, tolerance 0.01
+    reads: []
+    requires: [vbc_ibscbs, v_ibs_uf, v_ibs_mun, v_cbs]
+    grade: critical
+    delta: true
+    delta_rule: Δ = recomputed amount − declared amount, per tax
+    grounds: [rtc:TRATAMENTO_TRIBUTARIO.TRTR_EXPRESSAO_TRIBUTO_CALCULADO]
+    nt_refs:
+      - {rule: UB35-10, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30}
+      - {rule: UB54-10, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30}
+      - {rule: UB67-10, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30}
+    anomaly: {label: valor_tributo_divergente, state: planned}
+    interpretation: to_validate
+
+  - id: D03
+    version: 1
+    family: amount
+    level: L0
+    title: item IBS = IBS UF + IBS municipal
+    title_pt: vIBS do item diferente da soma UF + município
+    check: v_ibs = v_ibs_uf + v_ibs_mun, tolerance 0.01
+    reads: []
+    requires: [v_ibs, v_ibs_uf, v_ibs_mun]
+    grade: minor
+    delta: true
+    delta_rule: Δ = (v_ibs_uf + v_ibs_mun) − v_ibs
+    grounds: [nt:UB54a-10]
+    nt_refs:
+      - {rule: UB54a-10, relation: same, read_in: "1.52", since: null, basis: "not in the v1.52 cronograma lists: date to confirm"}
+    anomaly: {label: vibs_soma_divergente, state: planned}
+    interpretation: to_validate
+
+  - id: E01
+    version: 1
+    family: totals
+    level: L0
+    title: note totals of IBS and CBS = sum of the items
+    title_pt: total de IBS/CBS da nota diferente da soma dos itens
+    check: nota.v_ibs_uf, v_ibs_mun, v_ibs, v_cbs equal the sum of the item amounts, tolerance 0.01
+    reads: []
+    requires: [v_ibs_uf, v_ibs_mun, v_cbs]
+    grade: major
+    delta: true
+    delta_rule: Δ = sum of items − declared total, per tax (note level, n_item null)
+    grounds: [nt:W41-10, nt:W46-10, nt:W47-10, nt:W56-10]
+    nt_refs:
+      - {rule: W41-10, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30}
+      - {rule: W46-10, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30}
+      - {rule: W47-10, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30}
+      - {rule: W56-10, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30}
+    anomaly: {label: tot_cbs_divergente, state: planted}
+    interpretation: to_validate
+
+  - id: E02
+    version: 1
+    family: totals
+    level: L0
+    title: note IBS/CBS base total = sum of the item bases (when informed)
+    title_pt: total da base do IBS/CBS diferente da soma dos itens
+    check: when nota.v_bc_ibscbs is informed, it equals the sum of item vbc_ibscbs, tolerance 0.01
+    reads: []
+    requires: [v_bc_ibscbs]
+    grade: minor
+    delta: false
+    grounds: [nt:W35-10]
+    nt_refs:
+      - {rule: W35-10, relation: same, read_in: "1.52", since: 2025-11-10, basis: v1.52 cronograma row v1.30}
+    notes: v1.60 removes W35-10 and makes vBCIBSCBS optional (schema in production on 2026-12-14).
+    anomaly: {label: vbc_ibscbs_divergente, state: planted}
+    interpretation: to_validate
+
+  - id: F01
+    version: 1
+    family: operation
+    level: L1
+    title: CFOP nature agrees with the CST
+    title_pt: natureza do CFOP incompatível com o CST
+    check: >-
+      the (CFOP group, CST) pair is allowed by the CFOP × CST seed (e.g. a transfer with a taxed CST, a sale with a
+      non-incidence CST)
+    reads: [nfe_ref.cfop_cst_seed]
+    requires: [cfop, cst_ibscbs]
+    grade: major
+    delta: true
+    delta_rule: when the expected CST taxes and the declared does not, Δ = tax at the expected treatment − declared
+    grounds: [lc214:incidence-rules]
+    nt_refs: []
+    notes: the seed does not exist yet; it is written in milestone 3, each row citing its provision (ADR 0014 §3).
+    anomaly: {label: cfop_cst_incoerente, state: planned}
+    interpretation: to_validate
+
+  - id: F02
+    version: 1
+    family: operation
+    level: L1
+    title: a return mirrors the classification of the original note
+    title_pt: devolução com classificação diferente da nota original
+    check: >-
+      for fin_nfe = 4 with chave_referenciada in silver, the returned item keeps the original item's CST, cClassTrib
+      and effective rates
+    reads: [nfe_silver.item]
+    requires: [fin_nfe, chave_referenciada, cclasstrib]
+    grade: major
+    delta: true
+    delta_rule: Δ = tax at the original treatment − declared tax
+    grounds: [lc214:returns]
+    nt_refs: []
+    notes: >-
+      Only returns whose original note is in silver are judged (the rest is coverage). The original note is read in
+      its current silver state, never across a supersede.
+    anomaly: {label: devolucao_divergente, state: planned}
+    interpretation: to_validate
+
+  - id: S01
+    version: 1
+    family: semantics
+    level: L2
+    title: declared cClassTrib plausible for the item description and NCM
+    title_pt: classificação implausível para a descrição do produto (sugestão)
+    check: >-
+      the LLM picks among SQL-filtered candidates (in force, NF-e-allowed, NCM-compatible) and cites the provision;
+      a different pick is a suggestion, never a finding (ADR 0017)
+    reads: [nfe_ref.cclasstrib, nfe_ref.ncm_aplicavel, ai.lc214_dispositivo]
+    requires: [xprod, ncm, cclasstrib, dh_emissao]
+    grade: review
+    delta: true
+    delta_rule: estimated, when the suggested code differs in reduction
+    grounds: [lc214:annexes]
+    nt_refs: []
+    anomaly: {label: semantica_implausivel, state: planned}
+    interpretation: to_validate
