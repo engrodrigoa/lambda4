@@ -1,0 +1,625 @@
+rule,nt_version,group,model,msg,error,page,marked_future,text_sha12
+B10a-10,1.52,B Identificação da Nota Fiscal eletrônica,65,1153,Rejeição: NFC-e com data de previsão de entrega,30,false,110068627b2a
+B10a-20,1.52,B Identificação da Nota Fiscal eletrônica,55,1154,Rejeição: Data de previsão de entrega posterior ao permitido,30,false,45a9db8bae31
+B10a-30,1.52,B Identificação da Nota Fiscal eletrônica,55,1155,Rejeição: Data de previsão de entrega anterior ao permitido,30,false,69ef09139afa
+B10a-40,1.52,B Identificação da Nota Fiscal eletrônica,55,1156,Rejeição: Data de previsão de entrega não permitida para a finalidade de emissão informada,30,false,1210547ffcf3
+B10a-50,1.52,B Identificação da Nota Fiscal eletrônica,55,1157,Rejeição: Data de previsão de entrega não permitida em para a modalidade de frete informada,31,false,4f5563b8a0a8
+B25-30,1.52,B Identificação da Nota Fiscal eletrônica,55,254,Rejeição: NF-e não possui NF referenciada,31,false,a20c756f0ca3
+B25-40,1.52,B Identificação da Nota Fiscal eletrônica,55,255,Rejeição: NF-e possui mais de uma NF referenciada,31,false,b55f8a822d21
+B25-50,1.52,B Identificação da Nota Fiscal eletrônica,55,269,Rejeição: CNPJ/CPF Emitente da NF-e difere do CNPJ/CPF da NF Referenciada,31,false,789f0286dbcf
+B25-60,1.52,B Identificação da Nota Fiscal eletrônica,55,678,Rejeição: NF referenciada com UF diferente desta NF-e,31,false,a5c3cf5ab792
+B25-65,1.52,B Identificação da Nota Fiscal eletrônica,55,1027,Rejeição: NF referenciada informada indevidamente,31,false,b72efa22e9d6
+B25-80,1.52,B Identificação da Nota Fiscal eletrônica,55,1001,Rejeição: NF-e com finalidade de débito ou crédito somente para IBS/CBS ag:,31,false,598608bf9c3e
+B25-90,1.52,B Identificação da Nota Fiscal eletrônica,55/65,1002,Rejeição: NF-e sem informação de ICMS / ISSQN,31,false,644320c01ff1
+B25-100,1.52,B Identificação da Nota Fiscal eletrônica,55,1003,Rejeição: NF-e de crédito faz referência a documento fiscal diferente de NF-e modelo 55,31,false,a755cf8826b8
+B25-110,1.52,B Identificação da Nota Fiscal eletrônica,55,1161,Rejeição: Tipo de Operação incompatível com NF-e de Crédito,32,false,0637c87d5419
+B25-120,1.52,B Identificação da Nota Fiscal eletrônica,55,1162,Rejeição: Tipo de Operação incompatível com NF-e de Débito,32,false,fdfbd0d7e0c3
+B25.1-10,1.52,B Identificação da Nota Fiscal eletrônica,55,1139,Rejeição: Tipo de nota de débito informado indevidamente,32,false,fc15640b6e42
+B25.1-20,1.52,B Identificação da Nota Fiscal eletrônica,55,1009,Rejeição: Não informado tipo de nota de débito,32,false,08bc8b12df1a
+B25.2-10,1.52,B Identificação da Nota Fiscal eletrônica,55,1163,Rejeição: Tipo de nota de crédito informado indevidamente,32,false,adaff5776a74
+B25.2-20,1.52,B Identificação da Nota Fiscal eletrônica,55,1164,Rejeição: Não informado tipo de nota de crédito,32,false,3a9e44e7a8ce
+B25.2-30,1.52,B Identificação da Nota Fiscal eletrônica,55,1145,Rejeição: Tipo de nota de crédito só pode ser usado a partir de janeiro/2029.,32,false,dab64549a2e1
+B25.2-40,1.52,B Identificação da Nota Fiscal eletrônica,55,1152,Rejeição: Tipo de Operação incompatível com NF-e de Crédito do tipo Retorno,32,false,d986d34e3296
+B25b-20,1.52,B Identificação da Nota Fiscal eletrônica,65,717,Rejeição: NFC-e em operação não presencial,32,false,08ab5634fe0d
+B25b-60,1.52,B Identificação da Nota Fiscal eletrônica,65,1000,Rejeição: Município do fato gerador do IBS informado indevidamente,32,false,ebe6822244ef
+B25b-70,1.52,B Identificação da Nota Fiscal eletrônica,65,1005,Rejeição: Operação presencial fora do estabelecimento sem informação do município do fato gerador do IBS,32,false,c4d77fd78abb
+B25d-10,1.52,B Identificação da Nota Fiscal eletrônica,65,1099,Rejeição: Não é permitido o uso do código indicador do local da operação de fornecimento na NFC-e modelo 65,32,false,9108a4b1ac94
+B25d-20,1.52,B Identificação da Nota Fiscal eletrônica,55,1102,Rejeição: Código indicador do local de operação de fornecimento não permitido neste modelo de DFe,32,false,2dcc3e1faf44
+B25d-30,1.52,B Identificação da Nota Fiscal eletrônica,55,1110,Rejeição: Local de Retirada não informado,32,false,3488ee603b1d
+BB01-10,1.52,BB Grupo de Compras Governamentais,65,1006,Rejeição: NFCe com grupo de compra governamental,32,false,004d21adcaad
+BB02-10,1.52,BB Grupo de Compras Governamentais,55,1008,Rejeição: Nota de compra governamental e alíquota dos outros entes informada incorretamente 1=União 2=Estado 3=Distrito Federal 4=Município 5=Consórcio Público 6=Comitê Gestor do IBS,32,false,b039616aa563
+BB05-10,1.52,BB Grupo de Compras Governamentais,55,1195,Rejeição: Referenciado indevidamente DFe anterior em operação com ente governamental na operação de fornecimento com pagamento posterior,33,false,64ac0d742958
+BB05-20,1.52,BB Grupo de Compras Governamentais,55,1196,Rejeição: Não referenciado DFe anterior em operação com ente governamental na operação de recebimento do pagamento com fornecimento já realizado,33,false,b2c6af727f18
+BB05-30,1.52,BB Grupo de Compras Governamentais,55,1197,Rejeição: Referenciado mais de um DFe anterior em operação com ente governamental na operação de recebimento do pagamento com fornecimento já realizado,33,false,7796ede81320
+BB05-40,1.52,BB Grupo de Compras Governamentais,55,1198,Rejeição: Não referenciado DFe anterior em operação com ente governamental na operação de fornecimento com pagamento já realizado,33,false,25b30f467b37
+BB05-50,1.52,BB Grupo de Compras Governamentais,55,1199,Rejeição: Referenciado indevidamente DFe anterior em operação com ente governamental na operação de recebimento do pagamento com fornecimento posterior,33,false,bafa017fd9f4
+BB05-60,1.52,BB Grupo de Compras Governamentais,55,1203,Rejeição: DFe referenciado em operação com ente governamental com tamanho inválido [nOcor:nnn],33,false,db398a26a026
+BB05-70,1.52,BB Grupo de Compras Governamentais,55,1204,Rejeição: DFe referenciado em operação com ente governamental com Dígito Verificador inválido [nOcor:nnn],33,false,cebfac6fb44a
+BB05-80,1.52,BB Grupo de Compras Governamentais,55,1205,Rejeição: DFe referenciado em operação com ente governamental com UF inválida [nOcor:nnn],34,false,b98cab4f8905
+BB05-90,1.52,BB Grupo de Compras Governamentais,55,1206,Rejeição: DFe referenciado em operação com ente governamental com Ano inválido [nOcor:nnn],34,false,8c74b931bf37
+BB05-100,1.52,BB Grupo de Compras Governamentais,55,1207,Rejeição: DFe referenciado em operação com ente governamental com Mês inválido [nOcor:nnn],34,false,d1f82a75f730
+BB05-110,1.52,BB Grupo de Compras Governamentais,55,1208,Rejeição: DFe referenciado em operação com ente governamental com CNPJ/CPF inválido [nOcor:nnn],34,false,f4fdf8c1dd85
+BB05-120,1.52,BB Grupo de Compras Governamentais,55,1209,Rejeição: DFe referenciado em operação com ente governamental com Modelo inválido [nOcor:nnn],34,false,239ed89f58af
+BB05-130,1.52,BB Grupo de Compras Governamentais,55,1210,Rejeição: DFe referenciado em operação com ente governamental com Número inválido [nOcor:nnn],34,false,9f7d60df6b58
+BB05-140,1.52,BB Grupo de Compras Governamentais,55,1211,Rejeição: DFe referenciado em operação com ente governamental em duplicidade [nOcor:nnn],34,false,50184a882cc6
+BB05-150,1.52,BB Grupo de Compras Governamentais,55,1212,Rejeição: DFe referenciado em operação com ente governamental com a mesma Chave de Acesso da Nota Fiscal atual [nOcor:nnn],34,false,5c64455f16ee
+BB05-160,1.52,BB Grupo de Compras Governamentais,55,1213,"Rejeição: DFe referenciado em operação com ente governamental com tipo de emissão inválido [nOcor:nnn] 3,",34,false,bf339bfeef75
+BB05-170,1.52,BB Grupo de Compras Governamentais,55,1214,Rejeição: DFe referenciado em operação com ente governamental deve existir e não estar cancelada [nOcor:nnn],35,false,b71ba1859a2e
+BB05-180,1.52,BB Grupo de Compras Governamentais,55,1215,Rejeição: DFe referenciado em operação com ente governamental deve possuir o mesmo CNPJ base ou CPF do emitente do documento [nOcor:nnn],35,false,004fb74f4f0b
+BB05-190,1.52,BB Grupo de Compras Governamentais,55,1216,Rejeição: DFe referenciado em operação com ente governamental deve ser de fornecimento com pagamento posterior [nOcor:nnn],35,false,c7bf30edada0
+BB05-200,1.52,BB Grupo de Compras Governamentais,55,1217,Rejeição: DFe referenciado em operação com ente governamental deve ser de recebimento do pagamento com fornecimento posterior [nOcor:nnn],35,false,3a371ffec103
+C22-10,1.52,C Identificação do Emitente da Nota Fiscal eletrônica,55/65,1185,Rejeição: Município do Emitente não pertence à área incentivada - CBS,35,false,0ed1efc8b781
+C22-20,1.52,C Identificação do Emitente da Nota Fiscal eletrônica,55/65,1186,Rejeição: Inscrição do emitente na Suframa com dígito verificador inválido,35,false,f484f4d362e0
+E18-30,1.52,E Identificação do Destinatário,55,251,Rejeição: UF/Município destinatário não pertence a SUFRAMA,36,false,a277c6083494
+I05k-10,1.52,I Produtos e Serviços da NF-e,65,1165,Rejeição: Não é permitido informar a classificação para subapuração do IBS na ZFM na NFC-e modelo 65 [nItem: 999],36,false,4f428ea9be79
+I05k-20,1.52,I Produtos e Serviços da NF-e,55,1166,Rejeição: Classificação para subapuração do IBS na ZFM informado indevidamente. [nItem: 999],36,false,f4883976e797
+I05k-30,1.52,I Produtos e Serviços da NF-e,55,1167,Rejeição: Classificação para subapuração do IBS na ZFM não informada [nItem: 999] Rejeição: CFOP inválido para Nota Fiscal de devolução,36,true,5e4776c5fb83
+I08-140,1.52,I Produtos e Serviços da NF-e,55,,,36,false,4e7aa9a3001f
+I08-141,1.52,I Produtos e Serviços da NF-e,55,1179,ou de retorno de mercadoria emitida por MEI por [nItem:nnn] Rejeição: CFOP de devolução de mercadoria para NF-e,36,false,565ffd4fbd22
+I08-144,1.52,I Produtos e Serviços da NF-e,55,328,que não é de devolução ou de retorno de mercadoria [nItem:nnn],36,false,4bc9e7edfcb6
+LA01-30,1.52,LA Item / Combustível,55/65,1106,Rejeição: Não informado grupo de combustível para cClassTrib de Combustível [nItem: 999],37,false,e4726dc673a4
+N11-10,1.52,N Item / Tributo: ICMS,55/65,966,Rejeição: Obrigatório o preenchimento da origem da mercadoria [nItem:nnn],37,false,e785d8c386db
+N12-110,1.52,N Item / Tributo: ICMS,55/65,960,Rejeição: Obrigatório o preenchimento de Grupo de Tributação do ICMS monofásica sobre combustíveis. [nItem:999],37,false,e138fcdb6ec1
+NA01-20,1.52,NA Item / ICMS para a UF de Destino,55,694,Rejeição: Não informado o grupo de ICMS para a UF de destino [nItem: 999] a,37,false,236091e6cc46
+Q01-20,1.52,Q Item / Tributo: PIS,55,745,Rejeição: NF-e sem grupo do PIS [nItem:nnn],38,false,ad597188321b
+S01-20,1.52,S Item / Tributo: COFINS,55,748,Rejeição: NF-e sem grupo da COFINS [nItem:nnn],38,false,1712c2ab1130
+UB01-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1011,Rejeição: Não é permitido uso do Imposto Seletivo para esta classificação da operação [nItem: 999],39,true,062fbaeccb07
+UB01-20,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1012,Rejeição: É exigido o uso do Imposto Seletivo para esta classificação da operação [nItem: 999],39,true,8c7e4a17b5ac
+UB01-30,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1013,Rejeição: É exigido o uso do Imposto Seletivo para esta classificação da operação para este NCM [nItem: 999],39,true,0594371f6fa6
+UB02-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1014,Rejeição: CST do Imposto Seletivo informado inexistente [nItem: 999],39,true,aac79aae0925
+UB03-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1015,Rejeição: Classificação Tributária do Imposto Seletivo informada inexistente [nItem: 999],39,true,bf168b3f0522
+UB05-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1103,Rejeição: Valor da Base de cálculo do Imposto Seletivo difere do somatório dos valores que a compõem [nItem: 999],39,true,128d3476c641
+UB06-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1016,Rejeição: CST do Imposto Seletivo obriga informação (tag: de alíquota de Imposto Seletivo [nItem: 999] g: Obrig. 1017 Rejeição: Obrigatório informação de alíquota,40,true,83ffc2d7dfe4
+UB08-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1018,Rejeição: Unidade tributável (uTrib) e Quantidade tributável (qTrib) do imposto seletivo não informados [nItem: 999],40,true,e1dabcb827e1
+UB11-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1019,Rejeição: Valor do Imposto Seletivo difere do calculado [nItem: 999] * (Alq,40,true,ec3a86f28458
+UB12-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1115,Rejeição: Grupo IBSCBS não informado [nItem: 999],40,true,76e40ab7be49
+UB13-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1020,Rejeição: CST do IBS/CBS informado inexistente [nItem: 999],40,false,cf1d730006fc
+UB13-20,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1021,Rejeição: Grupo gIBSCBS informado indevidamente [nItem: 999],40,false,6e9ec2a70cf5
+UB13-30,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1022,Rejeição: Grupo gIBSCBS não informado [nItem: 999],41,false,c4c4cae6df89
+UB13-39,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1151,Rejeição: Grupo gIBSCBSMono informado indevidamente [nItem: 999],41,false,b87af080b7ea
+UB13-40,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1116,Rejeição: Grupo gIBSCBSMono não informado [nItem: 999],41,true,167054d4dd59
+UB13-44,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1131,Rejeição: Grupo de transferência de crédito informado indevidamente [nItem: 999],41,false,b720bc47e559
+UB13-45,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1132,Rejeição: Grupo de transferência de crédito não informado [nItem: 999],41,false,8856796f195a
+UB14-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1023,Rejeição: Classificação Tributária do IBS/CBS informada inexistente [nItem: 999],41,false,b2e802fcc028
+UB14-20,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1024,Rejeição: Rejeição: Classificação Tributária do IBS e da CBS incompatível com o CST informado [nItem: 999],41,false,ec4219ed9434
+UB14-25,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1025,Rejeição: cClassTrib do IBS/CBS não permitido neste modelo de DFe [nItem: 999],41,false,1b5eacd26abd
+UB14-30,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1043,Rejeição: Índice de mistura do Biocombustível inferior ao obrigatório para esta Classificação Tributária do IBS e CBS [nItem: 999],41,false,512890b535df
+UB14-50,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1059,Rejeição: Índice de mistura do Biocombustível superior ao obrigatório para esta Classificação Tributária do IBS e CBS [nItem: 999] --,42,false,5eddc3bb3417
+UB14-60,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1202,Rejeição: cClassTrib incompatível com a finalidade da nota ou com o tipo de Nota de Débito ou Crédito [nItem: 999],42,false,9d38b8dab109
+UB14-70,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1200,Rejeição: cClassTrib incompatível com o tipo de Nota : de Débito [nItem: 999],42,false,044aebad037e
+UB14-80,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1201,Rejeição: cClassTrib incompatível com o tipo de Nota de Crédito [nItem: 999],43,false,fa26eedee1e2
+UB16-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1104,Rejeição: Valor da Base de cálculo do IBS e CBS difere do somatório dos valores que a compõem [nItem: 999],43,true,d931686e9064
+UB18-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1026,Rejeição: Alíquota do IBS da UF inválida [nItem: 999] . r,43,false,4032275026e1
+UB22-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1029,Rejeição: CST do IBS/CBS informado não permite informação de diferimento Estadual [nItem: 999],44,false,dcddb847a09c
+UB22-20,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1030,Rejeição: CST do IBS/CBS informado obriga informação de diferimento Estadual [nItem: 999],44,false,fd430f24d7bf
+UB23-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1031,Rejeição: Valor do Diferimento da UF difere do do calculado [nItem: 999] nvés,44,false,2f7613086624
+UB24-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1111,Rejeição: Grupo de Devolução do IBS da UF informado indevidamente [nItem: 999],44,false,e671b8377d4f
+UB26-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1032,Rejeição: CST do IBS/CBS informado não permite informação de redução de alíquota Estadual [nItem: 999],44,false,8995bd16ada3
+UB26-20,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1033,Rejeição: Não informado o grupo de redução de alíquota Estadual [nItem: 999],44,false,6454457ccc93
+UB27-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1034,Rejeição: Percentual de redução de alíquota da UF não é válido para este cClassTrib [nItem: 999],44,false,a3f7156ca79f
+UB28-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1035,Rejeição: Valor da Alíquota Efetiva do IBS da UF calculado incorretamente [nItem: 999],45,false,2f64014253a8
+UB35-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1041,Rejeição: Valor do IBS da UF difere do calculado [nItem: 999],45,false,aa791c9292f5
+UB37-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1036,Rejeição: Alíquota do IBS do Município inválida [nItem: 999],45,false,b0d715852046
+UB40-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1044,Rejeição: CST do IBS/CBS informado obriga informação de diferimento Municipal [nItem: 999],46,false,4bf21241db3e
+UB40-20,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1083,Rejeição: CST do IBS/CBS informado não permite informação de diferimento Municipal [nItem: 999],46,false,748cd24cc2f6
+UB42-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1045,Rejeição: Valor do Diferimento do Município difere do o calculado [nItem: 999] vés,46,false,4e111bf48d48
+UB43-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1112,Rejeição: Grupo de Devolução do IBS do Município informado indevidamente [nItem: 999],46,false,01086c92629c
+UB45-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1007,Rejeição: CST do IBS/CBS informado não permite informação de redução de alíquota municipal [nItem: 999],46,false,0018594e8916
+UB45-20,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1074,Rejeição: Não informado o grupo de redução de alíquota Municipal [nItem: 999],46,false,e4e666178dd8
+UB46-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1046,Rejeição: Percentual de redução de alíquota do Município não é válido para este cClassTrib [nItem: 999],46,false,f75c7191f73f
+UB47-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1047,Rejeição: Valor da Alíquota Efetiva do IBS do Município calculado incorretamente [nItem: 999],46,false,5bb4e1a3f771
+UB54-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1052,Rejeição: Valor do IBS Municipal difere do calculado [nItem: 999],47,false,5f9ded9986dc
+UB54a-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1150,Rejeição: Valor do IBS do Item (vIBS) difere do calculado [nItem: 999],47,false,cf8d738f31b5
+UB56-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1037,Rejeição: Alíquota da CBS inválida [nItem: 999],47,false,f2389bbe14e9
+UB56-20,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1037,Rejeição: Alíquota da CBS inválida [nItem: 999],48,false,ab147d3090a5
+UB59-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1061,Rejeição: CST do IBS/CBS informado obriga informação de diferimento da CBS [nItem: 999],49,false,de570b245beb
+UB59-20,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1090,Rejeição: CST do IBS/CBS informado não permite informação de diferimento da CBS [nItem: 999],49,false,8497fc95960b
+UB61-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1062,Rejeição: Valor do Diferimento da CBS difere do a calculado [nItem: 999],49,false,9de07efa00d9
+UB62-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,65,1187,Rejeição: Grupo de Devolução da CBS informado indevidamente [nItem: 999],49,false,d07bc6f062ef
+UB62a-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1188,Rejeição: Percentual de devolução da CBS não informado [nItem: 999],49,false,098a4727906e
+UB63-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1189,Rejeição: Valor da CBS devolvida difere do calculado [nItem: 999],49,false,d94ee621a68f
+UB64-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1028,Rejeição: CST do IBS/CBS informado não permite informação de redução de alíquota da CBS [nItem: 999],49,false,5c147d05356e
+UB64-20,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1079,Rejeição: Não informado o grupo de redução de alíquota da CBS [nItem: 999],49,false,82cba6a025e2
+UB65-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1063,Rejeição: Percentual de redução de alíquota da CBS não é válido para este cClassTrib [nItem: 999],50,false,2b57f2dd105d
+UB66-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1064,Rejeição: Valor da Alíquota Efetiva da CBS calculado incorretamente [nItem: 999],50,false,714c3a60294b
+UB66a-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1190,Rejeição: Inscrição do emitente na Suframa não informado,50,false,d7c1030616ed
+UB66a-20,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1191,Rejeição: Grupo de operações em áreas incentivadas (ALC/ZFM) - CBS (alíquota zero) não permitido [nItem: 999] e ma,50,false,4261b17a082f
+UB66c-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1192,Rejeição: Número do processo na Suframa não informado [nItem: 999],51,false,b4ece0acc2f2
+UB66e-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1218,Rejeição: Valor da CBS para operação fora de áreas ou regimes incentivado difere do calculado [nItem: 999],52,false,d5e98da0c219
+UB67-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1069,Rejeição: Valor da CBS difere do calculado [nItem: 999],52,false,5a60046c15ff
+UB68-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1065,Rejeição: Classificação Tributária do IBS e da CBS informada obriga informação da tributação regular [nItem: 999],52,false,fffffe22bda2
+UB68-11,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1114,Rejeição: Classificação Tributária do IBS e da CBS informada não permite informação da tributação regular [nItem: 999],52,false,2278e112085b
+UB69-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1066,Rejeição: CST do IBS e da CBS informado no grupo de tributação regular inexistente [nItem: 999],52,false,c79bafef4b5f
+UB70-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1067,Rejeição: Classificação Tributária do IBS e da CBS informada no grupo de tributação regular inexistente [nItem: 999],52,false,8446243256be
+UB72-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1040,Rejeição: Valor do Tributo Regular da UF difere do calculado [nItem: 999],52,false,4ae7af1391b1
+UB72b-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1051,Rejeição: Valor do Tributo Regular do Município difere do calculado [nItem: 999],52,false,10fb318872fb
+UB72d-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1068,Rejeição: Valor do Tributo Regular da CBS difere do calculado [nItem: 999],52,false,1cc588964072
+UB82a-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1141,Rejeição: Grupo de informações da composição do valor do IBS e da CBS em compras governamentais não informado [nItem: 999],52,false,a36cf29efc45
+UB82a-20,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1142,Rejeição: Soma dos valores de IBS e CBS em compras governamentais divergente [nItem: 999],53,false,013a6441dd89
+UB82a-30,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1144,Rejeição: Grupo de informações da composição do valor do IBS e da CBS em compras governamentais informado indevidamente [nItem: 999],53,false,1740d1c7e04d
+UB85a-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1219,Rejeição: Tributação Monofásica Ad Rem do IBS informada indevidamente [nItem: 999] Observação: Tributação Monofásica do IBS e CBS: Ano IBS CBS 2026 AdValorem AdValorem,53,false,7ea48ee3e4fd
+UB85a-20,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1220,Rejeição: Não informada Tributação Monofásica Ad Rem do IBS [nItem: 999] Observação: Vide tabela acima,53,false,f7d710d4d68d
+UB86-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1125,Rejeição: Não informada a Tributação Monofásica Padrão de Combustível do IBS Ad Rem [nItem: 999],53,false,e740fc5b4b61
+UB86-20,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1126,Rejeição: Informada indevidamente a Tributação Monofásica Padrão de Combustível do IBS Ad Rem [nItem: 999],53,false,894f5eec61aa
+UB86c-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1221,Rejeição: Valor do IBS Monofásico Padrão Ad Rem difere do calculado [nItem: 999],53,false,596a99fe763c
+UB87-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1127,Rejeição: Não informada a Tributação Monofásica de Combustível com Retenção do IBS Ad Rem [nItem: 999],54,false,2d34e49f9c42
+UB87-20,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1128,Rejeição: Informada indevidamente a Tributação Monofásica de Combustível com Retenção do IBS Ad Rem [nItem: 999],54,false,2d99f360f9de
+UB87c-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1222,Rejeição: Valor do IBS Monofásico Ad Rem com Retenção difere do calculado [nItem: 999],54,false,bea982cc230d
+UB88-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1108,Rejeição: Não informada a Tributação Monofásica Retida Anteriormente do IBS Ad Rem [nItem: 999],54,false,a7bdf8e6ab31
+UB88-20,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1109,Rejeição: Informada indevidamente a Tributação Monofásica Retida Anteriormente do IBS Ad Rem [nItem: 999] brig. 1223 Rejeição: Valor do IBS Monofásico Ad Rem retido,54,true,ec1b911fac88
+UB89-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1224,Rejeição: Não informado o grupo de informações sobre mistura de EAC com gasolina A em percentual inferior ou superior ao obrigatório do IBS Monofásico Ad Rem [nItem: 999],55,false,147cf0f98ad4
+UB89-20,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1225,Rejeição: Informado indevidamente o grupo de informações sobre mistura de EAC com gasolina A em percentual inferior ou superior ao obrigatório do IBS Monofásico Ad Rem [nItem: 999],55,false,060b3a574935
+UB89a-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1226,Rejeição: Quantidade de Biocombustível (EAC) a recolher ou a ressarcir do IBS Monofásico Ad Rem difere do calculado [nItem: 999],55,false,03940c6e3159
+UB89b-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1227,Rejeição: Valor do IBS Monofásico Ad Rem correspondente a diferença em relação ao pBioObrigatorio difere do calculado [nItem: 999],56,false,32048abd912b
+UB90-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1228,Rejeição: Tributação Monofásica Ad Valorem do IBS informada indevidamente [nItem: 999] Observação: Tributação Monofásica do IBS e CBS: Ano IBS CBS 2026 AdValorem AdValorem,56,false,2e6ba7e4b202
+UB90-20,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1229,Rejeição: Não informada Tributação Monofásica Ad Valorem do IBS [nItem: 999] Observação: Vide tabela acima,56,false,a3ed2236a60c
+UB91-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1230,Rejeição: Não informada a Tributação Monofásica Padrão de Combustível do IBS Ad Valorem [nItem: 999],56,false,c75dcbce4b91
+UB91-20,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1231,Rejeição: Informada indevidamente a Tributação Monofásica Padrão de Combustível do IBS Ad Valorem [nItem: 999],56,false,0fdfdb64595a
+UB91c-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1232,Rejeição: Valor do IBS Monofásico Padrão Ad Valorem Estadual difere do calculado [nItem: 999],56,false,f55f8d9bba14
+UB91e-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1233,Rejeição: Valor do IBS Monofásico Padrão Ad Valorem Municipal difere do calculado [nItem: 999],57,false,e9c1f76cb341
+UB91f-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1234,Rejeição: Valor do IBS Monofásico Padrão Ad Valorem difere do calculado [nItem: 999],57,false,2480e82b27a1
+UB92-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1235,Rejeição: Não informada a Tributação Monofásica de Combustível com Retenção do IBS Ad Valorem [nItem: 999],57,false,42972f002573
+UB92-20,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1236,Rejeição: Informada indevidamente a Tributação Monofásica de Combustível com Retenção do IBS Ad Valorem [nItem: 999],57,false,2d8cbda8b40e
+UB92c-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1237,Rejeição: Valor do IBS Monofásico Ad Valorem com Retenção difere do calculado [nItem: 999],57,false,58400d3bab12
+UB93-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1238,Rejeição: Não informada a Tributação Monofásica Retida Anteriormente do IBS Ad Valorem [nItem: 999],57,false,78d890ed8871
+UB93-20,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1239,Rejeição: Informada indevidamente a Tributação Monofásica Retida Anteriormente do IBS Ad Valorem [nItem: 999] Obrig. 1240 Rejeição: Valor do IBS Monofásico Ad Valorem retido,57,true,5888fe07a6d3
+UB94-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1241,Rejeição: Não informado o grupo de informações sobre mistura de EAC com gasolina A em percentual inferior ou superior ao obrigatório do IBS Monofásico Ad Valorem [nItem: 999],58,false,69e05d487f4b
+UB94-20,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1242,Rejeição: Informado indevidamente o grupo de informações sobre mistura de EAC com gasolina A em percentual inferior ou superior ao obrigatório do IBS Monofásico Ad Valorem [nItem: 999],58,false,999bdd2567cb
+UB94a-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1243,Rejeição: Quantidade de Biocombustível (EAC) a recolher ou a ressarcir do IBS Monofásico Ad Valorem difere do calculado [nItem: 999],59,false,2507cbf086fd
+UB94b-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1244,Rejeição: Valor do IBS Monofásico Ad Valorem correspondente a diferença em relação ao pBioObrigatorio difere do calculado [nItem: 999],59,true,e911cebbdfef
+UB95a-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1245,Rejeição: Tributação Monofásica Ad Rem da CBS informada indevidamente [nItem: 999] Observação: Tributação Monofásica do IBS e CBS: Ano IBS CBS 2026 AdValorem AdValorem,59,false,c1fe21925091
+UB95a-20,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1246,Rejeição: Não informada Tributação Monofásica Ad Rem da CBS [nItem: 999] Observação: Vide tabela acima,59,false,1300ac2db925
+UB96-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1247,Rejeição: Não informada a Tributação Monofásica Padrão de Combustível da CBS Ad Rem [nItem: 999],59,false,8b23b2730e57
+UB96-20,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1248,Rejeição: Informada indevidamente a Tributação Monofásica Padrão de Combustível da CBS Ad Rem [nItem: 999],60,false,ae5b8e565e40
+UB96c-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1249,Rejeição: Valor da CBS Monofásica Padrão Ad Rem difere do calculado [nItem: 999],60,false,44969d0db61f
+UB97-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1250,Rejeição: Não informada a Tributação Monofásica de Combustível com Retenção da CBS Ad Rem [nItem: 999],60,false,c3f1caff0a88
+UB97-20,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1251,Rejeição: Informada indevidamente a Tributação Monofásica de Combustível com Retenção da CBS Ad Rem [nItem: 999],60,false,0e7b0d3b0c6f
+UB97c-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1252,Rejeição: Valor da CBS Monofásica Ad Rem com Retenção difere do calculado [nItem: 999],60,false,6a5c1498d119
+UB98-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1253,Rejeição: Não informada a Tributação Monofásica Retida Anteriormente da CBS Ad Rem [nItem: 999],60,false,de5cf0bd08b7
+UB98-20,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1254,Rejeição: Informada indevidamente a Tributação Monofásica Retida Anteriormente da CBS Ad Rem [nItem: 999] Obrig. 1255 Rejeição: Valor da CBS Monofásica Ad Rem retido,60,true,39dce81be4ff
+UB99-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1148,Rejeição: Não informado o grupo de informações sobre mistura de EAC com gasolina A em percentual inferior ou superior ao obrigatório da CBS Monofásica Ad Rem [nItem: 999],61,false,c2e600052d8f
+UB99-20,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1149,Rejeição: Informado indevidamente o grupo de informações sobre mistura de EAC com gasolina A em percentual inferior ou superior ao obrigatório da CBS Monofásica Ad Rem [nItem: 999],61,false,c5e114e3a74f
+UB99a-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1256,Rejeição: Quantidade de Biocombustível (EAC) a recolher ou a ressarcir da CBS Monofásica Ad Rem difere do calculado [nItem: 999],61,false,6456566ac311
+UB99b-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1257,Rejeição: Valor da CBS Monofásica Ad Rem correspondente a diferença em relação ao pBioObrigatorio difere do calculado [nItem: 999],62,false,c491a8c758fe
+UB100-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1258,Rejeição: Tributação Monofásica Ad Valorem da CBS informada indevidamente [nItem: 999] Observação: Tributação Monofásica do IBS e CBS: Ano IBS CBS 2026 AdValorem AdValorem,62,false,f28b1bb82e98
+UB100-20,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1259,Rejeição: Não informada Tributação Monofásica Ad Valorem da CBS [nItem: 999] Observação: Vide tabela acima,62,false,ce29c9109172
+UB101-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1260,Rejeição: Não informada a Tributação Monofásica Padrão de Combustível da CBS Ad Valorem [nItem: 999],62,false,818c9fa4a210
+UB101-20,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1261,Rejeição: Informada indevidamente a Tributação Monofásica Padrão de Combustível da CBS Ad Valorem [nItem: 999],62,false,cf272b2b7076
+UB101c-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1262,Rejeição: Valor da CBS Monofásica Padrão Ad Valorem difere do calculado [nItem: 999],62,false,b8d9ceb7c592
+UB102-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1263,Rejeição: Não informada a Tributação Monofásica de Combustível com Retenção da CBS Ad Valorem [nItem: 999],63,false,3048f6e88c3b
+UB102-20,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1264,Rejeição: Informada indevidamente a Tributação Monofásica de Combustível com Retenção da CBS Ad Valorem [nItem: 999],63,false,f8f3bb96ab20
+UB102c-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1265,Rejeição: Valor da CBS Monofásica Ad Valorem com Retenção difere do calculado [nItem: 999],63,false,6067c3ea4920
+UB103-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1266,Rejeição: Não informada a Tributação Monofásica Retida Anteriormente da CBS Ad Valorem [nItem: 999],63,false,0150d190ed4e
+UB103-20,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1267,Rejeição: Informada indevidamente a Tributação Monofásica Retida Anteriormente da CBS Ad Valorem [nItem: 999] brig. 1268 Rejeição: Valor da CBS Monofásica Ad Valorem retido,63,true,e3e57b6581e2
+UB104-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1269,Rejeição: Não informado o grupo de informações sobre mistura de EAC com gasolina A em percentual inferior ou superior ao obrigatório da CBS Monofásica Ad Valorem [nItem: 999],64,false,23f529014bf0
+UB104-20,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1270,Rejeição: Informado indevidamente o grupo de ra informações sobre mistura de EAC com gasolina A em percentual inferior ou superior ao obrigatório da CBS Monofásica Ad Valorem [nItem: 999],64,false,d663e1e05840
+UB104a-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1271,Rejeição: Quantidade de Biocombustível (EAC) a recolher ou a ressarcir da CBS Monofásica Ad Valorem difere do calculado [nItem: 999],64,false,0179c68566f4
+UB104b-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1272,Rejeição: Valor da CBS Monofásica Ad Valorem correspondente a diferença em relação ao pBioObrigatorio difere do calculado [nItem: 999],64,true,1d9e69fa0340
+UB105a-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1070,Rejeição: Valor do IBS monofásico difere do calculado te [nItem: 999],65,true,46fa67d7a58f
+UB105b-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1071,Rejeição: Valor da CBS monofásico difere do calculado [nItem: 999],65,true,e7811ce8b0e0
+UB106-30,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1133,Rejeição: Finalidade de Emissão da Nota Fiscal incompatível com o CST [nItem: 999],65,false,9d8f0719d9ac
+UB106-31,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1168,Rejeição: Tipo de Nota de Débito incompatível com o CST [nItem: 999],65,false,70ad67e41cb6
+UB106-40,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1129,Rejeição: Valor do IBS ou da CBS deve ser maior que zero na transferência de crédito. [nItem: 999],65,false,5dd5d1b3f594
+UB112-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1169,Rejeição: Grupo de Ajuste de Competência informado indevidamente [nItem: 999],65,false,8c297ebf2804
+UB112-20,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1170,Rejeição: Grupo de Ajuste de Competência não informado [nItem: 999],65,false,847ec01b6a39
+UB112-30,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1171,"Rejeição: Valor do IBS ou da CBS deve ser maior que , zero no ajuste de competência [nItem: 999]",65,false,38beef6fd7b7
+UB116-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1172,Rejeição: Grupo de Estorno de Crédito informado indevidamente [nItem: 999],65,false,a9b60acc94ef
+UB116-20,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1173,Rejeição: Grupo de Estorno de Crédito não informado [nItem: 999],66,false,cc90e4979642
+UB116-30,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1174,Rejeição: Valor do IBS ou da CBS deve ser maior que zero no estorno de crédito [nItem: 999],66,false,9b0d654a57df
+UB120-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,65,1049,Rejeição: Não é permitido o uso de Crédito Presumido na NFC-e modelo 65 [nItem: 999],66,false,e7bf9308f1c4
+UB120-20,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1175,Rejeição: Grupo de Crédito Presumido na Operação informado indevidamente [nItem: 999],66,false,2f0d671c1d17
+UB122-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1055,Rejeição: Código de Crédito Presumido (cCredPres) da Operação inexistente [nItem: 999],66,false,e72a1ce318d6
+UB123-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1053,Rejeição: Crédito Presumido para o IBS informado indevidamente [nItem: 999],66,false,490630c1ec60
+UB123-20,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1054,Rejeição: Crédito Presumido para o IBS não informado [nItem: 999],66,false,e7b8c22c5b88
+UB125-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1107,Rejeição: Valor do Crédito Presumido do IBS não pode ser superior a vProd [nItem: 999],66,false,c48639fdb9fc
+UB126-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1056,Rejeição: Valor do Crédito Presumido em condição suspensiva do IBS informado indevidamente [nItem: 999],66,false,7816143217a2
+UB127-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1050,Rejeição: Crédito Presumido para a CBS informado indevidamente [nItem: 999],67,false,1653d3761579
+UB127-20,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1058,Rejeição: Crédito Presumido para a CBS não informado [nItem: 999],67,false,a0c53434f32a
+UB129-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1124,Rejeição: Valor do Crédito Presumido da CBS não pode ser superior a vProd [nItem: 999],67,false,b3dd96e99865
+UB130-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1060,Rejeição: Valor do Crédito Presumido da CBS informado indevidamente [nItem: 999],67,false,acf3173c1dd6
+UB131-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,65,1138,Rejeição: Não é permitido o uso de Crédito Presumido ZFM na NFC-e modelo 65 [nItem: 999],67,false,0664c2a5b748
+UB131-20,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1134,Rejeição: CST do IBS/CBS informado não permite informação do grupo para apropriação de crédito presumido de IBS sobre o saldo devedor na ZFM [nItem: 999],67,false,176977a14297
+UB131-30,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1135,Rejeição: CST do IBS/CBS informado exige a informação do grupo para apropriação de crédito presumido de IBS sobre o saldo devedor na ZFM [nItem: 999],67,false,2254d5fdf63a
+UB131-40,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1158,Rejeição: Tipo de Nota de Crédito não permite o grupo dito para apropriação de crédito presumido de IBS sobre o saldo devedor na ZFM [nItem: 999],67,false,bfc28b23b427
+UB131-50,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1159,Rejeição: Tipo de Nota de Crédito exige o grupo para resumido apropriação de crédito presumido de IBS sobre o saldo devedor na ZFM [nItem: 999],67,false,0d244de1edfd
+UB132-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1160,Rejeição: Ano e mês referência do período de apuração superior ao ano e mês atual [nItem: 999],67,false,8b78c7b299b7
+UB133-10,1.52,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1136,Rejeição: Não é possível repetir o Tipo de o Classificação para o cálculo do crédito presumido na ZFM neste DFe [nItem: 999],67,false,80d2886bb013
+VB01-05,1.52,VB Total do item da NF-e,55/65,1137,Rejeição: Valor total do Item (vItem) não informado [nItem: 999],68,true,2bf241033223
+VB01-10,1.52,VB Total do item da NF-e,55/65,1105,Rejeição: Valor total do Item (vItem) difere do somatório dos valores que o compõem [nItem: 999],68,true,3b5736426739
+VB01-20,1.52,VB Total do item da NF-e,55,1105,Rejeição: Valor total do Item (vItem) difere do somatório dos valores que o compõem [nItem: 999],68,true,22fc33939000
+VC02-04,1.52,VC Referenciamento de item de outro Documento Fiscal Eletrônico - DF-e,65,708,Rejeição: NFC-e não pode referenciar documento fiscal [nItem: 999],69,false,b0c15a72a05f
+VC02-05,1.52,VC Referenciamento de item de outro Documento Fiscal Eletrônico - DF-e,55,1010,Rejeição: NF-e com referenciamento de documento a nível de nota e a nível de item [nItem: 999],69,false,563540f140b0
+VC02-07,1.52,VC Referenciamento de item de outro Documento Fiscal Eletrônico - DF-e,55,1042,Rejeição: NF-e com referenciamento a nível de item informado indevidamente,69,false,6240a2d05937
+VC02-10,1.52,VC Referenciamento de item de outro Documento Fiscal Eletrônico - DF-e,55,1038,Rejeição: DFeReferenciado não informado [nItem: 999],69,false,7f0842117470
+VC02-14,1.52,VC Referenciamento de item de outro Documento Fiscal Eletrônico - DF-e,55,321,Rejeição: NF-e de devolução de mercadoria não possui documento fiscal referenciado por item [nItem: 999],69,false,7eef2906fff3
+VC02-20,1.52,VC Referenciamento de item de outro Documento Fiscal Eletrônico - DF-e,55,1072,Rejeição: DFe/Item referenciado em duplicidade [nItem: 999],69,false,80efeff26a5f
+VC02-30,1.52,VC Referenciamento de item de outro Documento Fiscal Eletrônico - DF-e,55,1130,Rejeição: Mais de um documento fiscal referenciado [nItem: 999],69,false,f6477bb11f1f
+VC02-40,1.52,VC Referenciamento de item de outro Documento Fiscal Eletrônico - DF-e,55,1193,Rejeição: Emitente das NFe Referenciadas deve ser o mesmo em todos os itens [nItem: 999],70,false,2f12c745f78d
+VC02-50,1.52,VC Referenciamento de item de outro Documento Fiscal Eletrônico - DF-e,55,1194,Rejeição: Destintário da NF-e deve ser o igual ao Emitente da NF referenciada [nItem: 999],70,false,cb46284aab1a
+VC03-10,1.52,VC Referenciamento de item de outro Documento Fiscal Eletrônico - DF-e,55,1039,Rejeição: nItem do DFeReferenciado informado indevidamente [nItem: 999],70,false,d4ec1273ba8a
+VC03-20,1.52,VC Referenciamento de item de outro Documento Fiscal Eletrônico - DF-e,55,1048,Rejeição: nItem do DFeReferenciado não informado [nItem: 999],70,false,2cf152653fd6
+W07-10,1.52,W03 Total da NF-e - IBS / CBS / IS,55/65,564,Rejeição: Total do Produto / Serviço difere do somatório dos itens,70,false,581cf4b12e77
+W31-10,1.52,W03 Total da NF-e - IBS / CBS / IS,55/65,1073,Rejeição: Total de IS informado indevidamente,70,false,b2dbf1a079da
+W31-20,1.52,W03 Total da NF-e - IBS / CBS / IS,55/65,1117,Rejeição: Total de IS não informado,70,false,0386b5a7f027
+W33-10,1.52,W03 Total da NF-e - IBS / CBS / IS,55/65,1075,Rejeição: Total do Imposto Seletivo difere da soma dos itens,70,true,716f211ea3aa
+W34-10,1.52,W03 Total da NF-e - IBS / CBS / IS,55/65,1118,Rejeição: Total de IBS e CBS informado indevidamente,70,false,d03c42e5df26
+W34-20,1.52,W03 Total da NF-e - IBS / CBS / IS,55/65,1119,Rejeição: Total de IBS e CBS não informado,70,false,39e307691342
+W35-10,1.52,W03 Total da NF-e - IBS / CBS / IS,55/65,1076,Rejeição: Total da BC do IBS e da CBS difere da soma dos itens,70,false,822b4c5d75d4
+W38-10,1.52,W03 Total da NF-e - IBS / CBS / IS,55/65,1077,Rejeição: Total de Diferimento do IBS UF difere da soma dos itens,70,false,fbe3d1e225ea
+W39-10,1.52,W03 Total da NF-e - IBS / CBS / IS,55/65,1078,Rejeição: Total Devolvido do IBS UF difere da soma dos itens,70,false,9f4e09d81a46
+W41-10,1.52,W03 Total da NF-e - IBS / CBS / IS,55/65,1080,Rejeição: Total de IBS UF difere da soma dos itens,70,false,afb9cad41373
+W43-10,1.52,W03 Total da NF-e - IBS / CBS / IS,55/65,1081,Rejeição: Total de Diferimento do IBS Municipal difere da soma dos itens,70,false,9b318d2a795b
+W44-10,1.52,W03 Total da NF-e - IBS / CBS / IS,55/65,1082,Rejeição: Total Devolvido do IBS Municipal difere da soma dos itens,71,false,910d278b09fc
+W46-10,1.52,W03 Total da NF-e - IBS / CBS / IS,55/65,1084,Rejeição: Total de IBS Municipal difere da soma dos itens,71,false,f6c6658e0a61
+W47-10,1.52,W03 Total da NF-e - IBS / CBS / IS,55/65,1085,Rejeição: Total do IBS difere da soma do vIBS dos itens,71,false,db9831ef4a01
+W48-10,1.52,W03 Total da NF-e - IBS / CBS / IS,55/65,1086,Rejeição: Total de Crédito Presumido do IBS UF difere da soma dos itens,71,false,8b7b62511a6d
+W53-10,1.52,W03 Total da NF-e - IBS / CBS / IS,55/65,1088,Rejeição: Total de Diferimento da CBS difere da soma dos itens,71,false,3e4ffa0ef9c6
+W54-10,1.52,W03 Total da NF-e - IBS / CBS / IS,55/65,1089,Rejeição: Total Devolvido da CBS difere da soma dos itens,71,false,1ea0630d2115
+W56-10,1.52,W03 Total da NF-e - IBS / CBS / IS,55/65,1091,Rejeição: Total de CBS difere da soma dos itens,71,false,fed5d0fb46fa
+W56a-10,1.52,W03 Total da NF-e - IBS / CBS / IS,55/65,1087,Rejeição: Total de Crédito Presumido da CBS difere da soma dos itens,71,false,685d61c52a8c
+W58-10,1.52,W03 Total da NF-e - IBS / CBS / IS,55/65,1092,Rejeição: Total do IBS monofásico difere da soma dos itens,71,false,0d890299f1aa
+W59-10,1.52,W03 Total da NF-e - IBS / CBS / IS,55/65,1093,Rejeição: Total da CBS monofásica difere da soma dos itens,71,false,4bf2e798fb9f
+W59a-10,1.52,W03 Total da NF-e - IBS / CBS / IS,55/65,1120,Rejeição: Total do IBS monofásico sujeito à retenção difere da soma dos itens,71,false,8925cd859cf1
+W59b-10,1.52,W03 Total da NF-e - IBS / CBS / IS,55/65,1121,Rejeição: Total da CBS monofásica sujeita à retenção difere da soma dos itens,71,false,b7ede202c0fe
+W59c-10,1.52,W03 Total da NF-e - IBS / CBS / IS,55/65,1122,Rejeição: Total do IBS monofásico retido anteriormente difere da soma dos itens,71,false,988d16008cc7
+W59d-10,1.52,W03 Total da NF-e - IBS / CBS / IS,55/65,1123,Rejeição: Total da CBS monofásica retida anteriormente difere da soma dos itens,71,false,6a863c6607e2
+W59f-10,1.52,W03 Total da NF-e - IBS / CBS / IS,55/65,1176,Rejeição: Total do IBS estornado difere da soma dos itens,71,false,7a2552bef908
+W59g-10,1.52,W03 Total da NF-e - IBS / CBS / IS,55/65,1177,Rejeição: Total da CBS estornada difere da soma dos itens,71,false,e6d2353f926b
+W60-05,1.52,W03 Total da NF-e - IBS / CBS / IS,55/65,1004,Rejeição: Valor total da NF-e com IBS / CBS / IS (vNFTot) não informado,71,true,b19a9e6a39fb
+W60-10,1.52,W03 Total da NF-e - IBS / CBS / IS,55/65,1094,Rejeição: Total da NFe difere da soma do total dos g itens da Nota,71,true,dc29e0aebd4f
+3BA02-10,1.52,3A Banco de Dados: NF-e Referenciada,55,267,Rejeição: Chave de Acesso referenciada inexistente [nRef: xxx],72,false,e7f16c5f3594
+3BA02-70,1.52,3A Banco de Dados: NF-e Referenciada,55,1095,Rejeição: Chave de acesso referenciada deve existir e não estar cancelada [nRef: xxx] ar,72,false,d0445b299187
+11BC01-10,1.52,11 Banco de Dados: Notas de antecipação de pagamento,65,1146,Rejeição: NF-e referenciada de pagamento antecipado informada indevidamente,72,false,5d1b53573d19
+11BC01-20,1.52,11 Banco de Dados: Notas de antecipação de pagamento,55,1147,Rejeição: NF-e referenciada de pagamento antecipado inexistente,72,false,246f22bf2792
+11BC01-30,1.52,11 Banco de Dados: Notas de antecipação de pagamento,55,1143,"Rejeição: NF-e referenciada de pagamento antecipado deve ser do tipo débito, pagamento antecipado",72,false,147826fdb01f
+B09-20,1.60,B Identificação da Nota Fiscal eletrônica,55,228,Rejeição: Data de Emissão muito atrasada,37,false,19cd746b5e1a
+B10a-10,1.60,B Identificação da Nota Fiscal eletrônica,65,1153,Rejeição: NFC-e com data de previsão de entrega,37,false,110068627b2a
+B10a-20,1.60,B Identificação da Nota Fiscal eletrônica,55,1154,Rejeição: Data de previsão de entrega posterior ao permitido,37,false,45a9db8bae31
+B10a-30,1.60,B Identificação da Nota Fiscal eletrônica,55,1155,Rejeição: Data de previsão de entrega anterior ao permitido,37,false,56d48287049b
+B10a-40,1.60,B Identificação da Nota Fiscal eletrônica,55,1156,Rejeição: Data de previsão de entrega não permitida para a finalidade de emissão informada,37,false,6b662e2eaa9e
+B10a-50,1.60,B Identificação da Nota Fiscal eletrônica,55,1157,Rejeição: Data de previsão de entrega não permitida Sem para a modalidade de frete informada,37,false,4f5563b8a0a8
+B25-30,1.60,B Identificação da Nota Fiscal eletrônica,55,254,Rejeição: NF-e não possui NF referenciada,37,false,f6af65c5c3c4
+B25-40,1.60,B Identificação da Nota Fiscal eletrônica,55,255,Rejeição: NF-e possui mais de uma NF referenciada,38,false,c9f2fafd8f09
+B25-50,1.60,B Identificação da Nota Fiscal eletrônica,55,269,Rejeição: CNPJ/CPF Emitente da NF-e difere do CNPJ/CPF da NF Referenciada,38,false,8a9c68581a9f
+B25-60,1.60,B Identificação da Nota Fiscal eletrônica,55,678,Rejeição: NF referenciada com UF diferente desta NF-e,38,false,34ccac9e48dc
+B25-65,1.60,B Identificação da Nota Fiscal eletrônica,55,1027,Rejeição: NF referenciada informada indevidamente,38,false,b72efa22e9d6
+B25-80,1.60,B Identificação da Nota Fiscal eletrônica,55,1001,Rejeição: NF-e com finalidade de débito ou crédito somente para IBS/CBS tag:,38,false,d711929bb4b0
+B25-90,1.60,B Identificação da Nota Fiscal eletrônica,55/65,1002,Rejeição: NF-e sem informação de ICMS / ISSQN,38,false,0813944070a2
+B25-100,1.60,B Identificação da Nota Fiscal eletrônica,55,1003,Rejeição: NF-e de crédito faz referência a documento fiscal diferente de NF-e modelo 55,38,false,3d238e0bf960
+B25-110,1.60,B Identificação da Nota Fiscal eletrônica,55,1161,Rejeição: Tipo de Operação incompatível com NF-e de Crédito,39,false,0637c87d5419
+B25-120,1.60,B Identificação da Nota Fiscal eletrônica,55,1162,Rejeição: Tipo de Operação incompatível com NF-e de Débito,39,false,fdfbd0d7e0c3
+B25.1-10,1.60,B Identificação da Nota Fiscal eletrônica,55,1139,Rejeição: Tipo de nota de débito informado indevidamente,39,false,30cade6935b8
+B25.1-20,1.60,B Identificação da Nota Fiscal eletrônica,55,1009,Rejeição: Não informado tipo de nota de débito,39,false,e459d87dad2d
+B25.1-30,1.60,B Identificação da Nota Fiscal eletrônica,55,1289,Rejeição: Tipo de nota de débito bloqueado,39,false,92973f751344
+B25.2-10,1.60,B Identificação da Nota Fiscal eletrônica,55,1163,Rejeição: Tipo de nota de crédito informado indevidamente,39,false,dd59dce22baa
+B25.2-20,1.60,B Identificação da Nota Fiscal eletrônica,55,1164,Rejeição: Não informado tipo de nota de crédito,39,false,805c436e6aaf
+B25.2-30,1.60,B Identificação da Nota Fiscal eletrônica,55,1145,Rejeição: Tipo de nota de crédito só pode ser usado a partir de janeiro/2029.,39,false,dab64549a2e1
+B25.2-40,1.60,B Identificação da Nota Fiscal eletrônica,55,1152,Rejeição: Tipo de Operação incompatível com NF-e de Crédito do tipo Retorno,39,false,d986d34e3296
+B25b-20,1.60,B Identificação da Nota Fiscal eletrônica,65,717,Rejeição: NFC-e em operação não presencial,39,false,061246a08aa2
+B25b-60,1.60,B Identificação da Nota Fiscal eletrônica,65,1000,Rejeição: Município do fato gerador do IBS informado indevidamente,39,false,ebe6822244ef
+B25b-70,1.60,B Identificação da Nota Fiscal eletrônica,65,1005,Rejeição: Operação presencial fora do estabelecimento sem informação do município do fato gerador do IBS,39,false,c4d77fd78abb
+B25d-10,1.60,B Identificação da Nota Fiscal eletrônica,65,1099,Rejeição: Não é permitido o uso do código indicador do local da operação de fornecimento na NFC-e modelo 65,39,false,9108a4b1ac94
+B25d-20,1.60,B Identificação da Nota Fiscal eletrônica,55,1102,Rejeição: Código indicador do local de operação de 0) fornecimento não permitido neste modelo de DFe,39,false,2dcc3e1faf44
+B25d-30,1.60,B Identificação da Nota Fiscal eletrônica,55,1110,Rejeição: Local de Retirada não informado,39,false,3488ee603b1d
+B34-10,1.60,B Identificação da Nota Fiscal eletrônica,55,1140,Rejeição: NF-e de recebimento de pagamento do ente governamental sem nota de fornecimento referenciada,39,false,bfd2bd9b882d
+BB01-10,1.60,BB Grupo de Compras Governamentais,65,1006,Rejeição: NFCe com grupo de compra governamental,40,false,004d21adcaad
+BB02-10,1.60,BB Grupo de Compras Governamentais,55,1008,Rejeição: Nota de compra governamental e alíquota dos outros entes informada incorretamente 1=União 2=Estado 3=Distrito Federal 4=Município 5=Consórcio Público 6=Comitê Gestor do IBS,40,false,b09bf26c08a6
+BB05-10,1.60,BB Grupo de Compras Governamentais,55,1195,Rejeição: Referenciado indevidamente DFe anterior em operação com ente governamental na operação de fornecimento com pagamento posterior,40,false,64ac0d742958
+BB05-20,1.60,BB Grupo de Compras Governamentais,55,1196,Rejeição: Não referenciado DFe anterior em operação com ente governamental na operação de recebimento do pagamento com fornecimento já realizado,40,false,b2c6af727f18
+BB05-30,1.60,BB Grupo de Compras Governamentais,55,1197,Rejeição: Referenciado mais de um DFe anterior em operação com ente governamental na operação de recebimento do pagamento com fornecimento já realizado,40,false,7796ede81320
+BB05-40,1.60,BB Grupo de Compras Governamentais,55,1198,Rejeição: Não referenciado DFe anterior em operação com ente governamental na operação de fornecimento com pagamento já realizado,41,false,25b30f467b37
+BB05-50,1.60,BB Grupo de Compras Governamentais,55,1199,Rejeição: Referenciado indevidamente DFe anterior em operação com ente governamental na operação de recebimento do pagamento com fornecimento posterior,41,false,bafa017fd9f4
+BB05-60,1.60,BB Grupo de Compras Governamentais,55,1203,Rejeição: DFe referenciado em operação com ente governamental com tamanho inválido [nOcor:nnn],41,false,db398a26a026
+BB05-70,1.60,BB Grupo de Compras Governamentais,55,1204,Rejeição: DFe referenciado em operação com ente governamental com Dígito Verificador inválido [nOcor:nnn],41,false,cebfac6fb44a
+BB05-80,1.60,BB Grupo de Compras Governamentais,55,1205,Rejeição: DFe referenciado em operação com ente governamental com UF inválida [nOcor:nnn],41,false,b98cab4f8905
+BB05-90,1.60,BB Grupo de Compras Governamentais,55,1206,Rejeição: DFe referenciado em operação com ente governamental com Ano inválido [nOcor:nnn],41,false,8c74b931bf37
+BB05-100,1.60,BB Grupo de Compras Governamentais,55,1207,Rejeição: DFe referenciado em operação com ente governamental com Mês inválido [nOcor:nnn],41,false,d1f82a75f730
+BB05-110,1.60,BB Grupo de Compras Governamentais,55,1208,Rejeição: DFe referenciado em operação com ente governamental com CNPJ/CPF inválido [nOcor:nnn],41,false,62d3012859d5
+BB05-120,1.60,BB Grupo de Compras Governamentais,55,1209,Rejeição: DFe referenciado em operação com ente governamental com Modelo inválido [nOcor:nnn],41,false,239ed89f58af
+BB05-130,1.60,BB Grupo de Compras Governamentais,55,1210,Rejeição: DFe referenciado em operação com ente governamental com Número inválido [nOcor:nnn],41,false,9f7d60df6b58
+BB05-140,1.60,BB Grupo de Compras Governamentais,55,1211,Rejeição: DFe referenciado em operação com ente governamental em duplicidade [nOcor:nnn],42,false,50184a882cc6
+BB05-150,1.60,BB Grupo de Compras Governamentais,55,1212,Rejeição: DFe referenciado em operação com ente governamental com a mesma Chave de Acesso da Nota Fiscal atual [nOcor:nnn],42,false,5c64455f16ee
+BB05-160,1.60,BB Grupo de Compras Governamentais,55,1213,Rejeição: DFe referenciado em operação com ente governamental com tipo de emissão inválido [nOcor:nnn],42,false,bf339bfeef75
+BB05-170,1.60,BB Grupo de Compras Governamentais,55,1214,Rejeição: DFe referenciado em operação com ente governamental deve existir e não estar cancelada [nOcor:nnn],42,false,fb5c9b3473e8
+BB05-180,1.60,BB Grupo de Compras Governamentais,55,1215,Rejeição: DFe referenciado em operação com ente governamental deve possuir o mesmo CNPJ base ou CPF do emitente do documento [nOcor:nnn],42,false,004fb74f4f0b
+BB05-190,1.60,BB Grupo de Compras Governamentais,55,1216,Rejeição: DFe referenciado em operação com ente governamental deve ser de fornecimento com pagamento posterior [nOcor:nnn],42,false,c7bf30edada0
+BB05-200,1.60,BB Grupo de Compras Governamentais,55,1217,Rejeição: DFe referenciado em operação com ente governamental deve ser de recebimento do pagamento com fornecimento posterior [nOcor:nnn],42,false,3a371ffec103
+BC01-10,1.60,BC Grupo de notas de antecipação de pagamento,55/65,1290,Rejeição: Grupo de notas de antecipação de pagamento do cabeçalho informado indevidamente.,43,false,f7b025fc5ef2
+C17-30,1.60,C Identificação do Emitente da Nota Fiscal eletrônica,55/65,554,Rejeição: IE do Emitente informada como ISENTO indevidamente,43,false,80538ddd000b
+C22-10,1.60,C Identificação do Emitente da Nota Fiscal eletrônica,55/65,1185,Rejeição: Município do Emitente não pertence à área incentivada - CBS,43,false,d0357db2084f
+C22-20,1.60,C Identificação do Emitente da Nota Fiscal eletrônica,55/65,1186,Rejeição: Inscrição do emitente na Suframa com dígito verificador inválido,43,false,5beb52cf813e
+C24-10,1.60,C Identificação do Emitente da Nota Fiscal eletrônica,55/65,1291,Rejeição: CPF adicional do Emitente informado indevidamente,43,false,f96cd41a227e
+C24-20,1.60,C Identificação do Emitente da Nota Fiscal eletrônica,55/65,1292,Rejeição: CPF adicional do Emitente inválido,43,false,55c2d976e9fa
+C25-10,1.60,C Identificação do Emitente da Nota Fiscal eletrônica,55/65,1293,Rejeição: CNPJ adicional do Emitente informado indevidamente,43,false,8fbe07312cd7
+C25-20,1.60,C Identificação do Emitente da Nota Fiscal eletrônica,55/65,1294,Rejeição: CNPJ adicional do Emitente inválido,43,false,bf35119d990a
+C26-10,1.60,C Identificação do Emitente da Nota Fiscal eletrônica,65,1295,Rejeição: Não é permitido o uso do Grupo de informações de Contranota de Produtor Rural na NFC-e modelo 65,43,false,32f997d5a55a
+C26-20,1.60,C Identificação do Emitente da Nota Fiscal eletrônica,55,1296,Rejeição: Grupo de informações de Contranota de Produtor Rural informado indevidamente,43,false,b389960278ab
+C27-10,1.60,C Identificação do Emitente da Nota Fiscal eletrônica,55,1297,Rejeição: Indicador do tipo de operação da contranota de produtor rural exige Nota Fiscal referenciada de saída,43,false,1c92e1c35918
+C27-20,1.60,C Identificação do Emitente da Nota Fiscal eletrônica,55,1298,Rejeição: CNPJ Base ou CPF do Emitente da NF-e Referenciada difere do CNPJ Base ou CPF do Destinatário da NF-e atual,44,false,62180fb58562
+E18-30,1.60,E Identificação do Destinatário,55,251,Rejeição: UF/Município destinatário não pertence a SUFRAMA,44,false,42efaad2c1ec
+E22-10,1.60,E Identificação do Destinatário,55/65,1299,Rejeição: CPF adicional do Destinatário informado indevidamente,44,false,a0529f76c43b
+E22-20,1.60,E Identificação do Destinatário,55/65,1300,Rejeição: CPF adicional do Destinatário inválido,44,false,a4778547faf2
+E23-10,1.60,E Identificação do Destinatário,55/65,1301,Rejeição: CNPJ adicional do Destinatário informado indevidamente,44,false,61cc5438c552
+E23-20,1.60,E Identificação do Destinatário,55/65,1302,Rejeição: CNPJ adicional do Destinatário inválido,44,false,ef000be707df
+I05k-10,1.60,I Produtos e Serviços da NF-e,65,1165,Rejeição: Não é permitido informar a classificação para subapuração do IBS na ZFM na NFC-e modelo 65 [nItem: 999],44,false,4f428ea9be79
+I05k-20,1.60,I Produtos e Serviços da NF-e,55,1166,Rejeição: Classificação para subapuração do IBS na ZFM informado indevidamente. [nItem: 999],44,false,f4883976e797
+I05k-30,1.60,I Produtos e Serviços da NF-e,55,1167,Rejeição: Classificação para subapuração do IBS na ZFM não informada [nItem: 999],44,true,fe2c33a39e11
+I07-10,1.60,I Produtos e Serviços da NF-e,65,1303,Rejeição: Número do DPI não permitido na NFC-e modelo 65 [nItem: 999],44,false,b1cbcfc72535
+I07-20,1.60,I Produtos e Serviços da NF-e,55,1304,Rejeição: Número do DPI inválido [nItem: 999],45,false,a5afb41eaaee
+I07-30,1.60,I Produtos e Serviços da NF-e,55,1305,Rejeição: Grupo do Imposto de Importação não informado [nItem: 999],45,false,d3dae3cc6c59
+I08-140,1.60,I Produtos e Serviços da NF-e,55,327,Rejeição: CFOP inválido para Nota Fiscal de devolução ou de retorno de mercadoria [nItem: 999] a”,45,false,f050975d8272
+I08-141,1.60,I Produtos e Serviços da NF-e,55,1179,Rejeição: CFOP inválido para Nota Fiscal de devolução ou de retorno de mercadoria emitida por MEI [nItem: 999],45,false,29aaf44d9f91
+I08-144,1.60,I Produtos e Serviços da NF-e,55,328,Rejeição: CFOP de devolução de mercadoria para NF-e que não é de devolução ou de retorno de mercadoria [nItem: 999],45,false,7b3c4b045c15
+I17c-10,1.60,I Produtos e Serviços da NF-e,65,1306,Rejeição: Indicador de Bem Móvel Usado não permitido na NFC-e modelo 65 [nItem: 999],45,false,7facc5348551
+LA01-30,1.60,LA Item / Combustível,55/65,1106,Rejeição: Não informado grupo de combustível para cClassTrib de Combustível [nItem: 999],46,false,e4726dc673a4
+N11-10,1.60,N Item / Tributo: ICMS,55/65,966,Rejeição: Obrigatório o preenchimento da origem da mercadoria [nItem: 999],46,false,798c9448c6ad
+N12-70,1.60,N Item / Tributo: ICMS,55,508,Rejeição: CST incompatível na operação com Não Contribuinte [nItem: 999] e 2),46,false,b1b49608402e
+N12-110,1.60,N Item / Tributo: ICMS,55/65,960,Rejeição: Obrigatório o preenchimento de Grupo de Tributação do ICMS monofásica sobre combustíveis. [nItem: 999],47,false,94f26ed38a34
+NA01-20,1.60,NA Item / ICMS para a UF de Destino,55,694,Rejeição: Não informado o grupo de ICMS para a UF de destino [nItem: 999] a,47,false,04b629b9571d
+Q01-20,1.60,Q Item / Tributo: PIS,55,745,Rejeição: NF-e sem grupo do PIS [nItem:nnn],48,false,0cdcd1383057
+S01-20,1.60,S Item / Tributo: COFINS,55,748,Rejeição: NF-e sem grupo da COFINS [nItem:nnn],48,false,cc1c56dc43e4
+UA01-10,1.60,UA Item / Devolução de Tributos,55,354,Rejeição: Informado grupo de devolução de tributos para NF-e que não tem finalidade de devolução de mercadoria [nItem: 999],49,false,23178c9bb1b3
+UB01-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1011,Rejeição: Não é permitido uso do Imposto Seletivo para esta classificação da operação [nItem: 999],49,true,062fbaeccb07
+UB01-20,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1012,Rejeição: É exigido o uso do Imposto Seletivo para esta classificação da operação [nItem: 999],49,true,8c7e4a17b5ac
+UB01-30,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1013,Rejeição: É exigido o uso do Imposto Seletivo para esta classificação da operação para este NCM [nItem: 999],49,true,0594371f6fa6
+UB02-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1014,Rejeição: CST do Imposto Seletivo informado inexistente [nItem: 999],49,true,aac79aae0925
+UB03-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1015,Rejeição: Classificação Tributária do Imposto Seletivo informada inexistente [nItem: 999],49,true,bf168b3f0522
+UB05-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1103,Rejeição: Valor da Base de cálculo do Imposto Seletivo difere do somatório dos valores que a compõem [nItem: 999] o,49,true,128d3476c641
+UB06-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1016,Rejeição: CST do Imposto Seletivo obriga informação o. (tag: de alíquota de Imposto Seletivo [nItem: 999] tag: Obrig. 1017 Rejeição: Obrigatório informação de alíquota,50,true,83ffc2d7dfe4
+UB08-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1018,Rejeição: Unidade tributável (uTrib) e Quantidade ão tributável (qTrib) do imposto seletivo não informados [nItem: 999],50,true,e1dabcb827e1
+UB11-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1019,Rejeição: Valor do Imposto Seletivo difere do calculado [nItem: 999] b) * (Alq,50,true,ec3a86f28458
+UB12-05,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1307,Rejeição: Grupo IBSCBS informado indevidamente [nItem: 999],50,true,6bdb2ed46b9d
+UB12-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1115,Rejeição: Grupo IBSCBS não informado [nItem: 999] a item .,50,true,cea33de51c8e
+UB13-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1020,Rejeição: CST do IBS/CBS informado inexistente [nItem: 999],51,false,cf1d730006fc
+UB13-20,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1021,Rejeição: Grupo gIBSCBS informado indevidamente [nItem: 999],51,false,6e9ec2a70cf5
+UB13-30,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1022,Rejeição: Grupo gIBSCBS não informado [nItem: 999],51,false,0e49f6c842f0
+UB13-39,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1151,Rejeição: Grupo gIBSCBSMono informado indevidamente [nItem: 999],51,false,b87af080b7ea
+UB13-40,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1116,Rejeição: Grupo gIBSCBSMono não informado [nItem: 999],51,true,66987d78d58b
+UB13-44,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1131,Rejeição: Grupo de transferência de crédito incompatível com o CST [nItem: 999],51,false,5b7a8a37aa05
+UB13-45,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1132,Rejeição: Grupo de transferência de crédito não informado [nItem: 999],51,false,8856796f195a
+UB14-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1023,Rejeição: Classificação Tributária do IBS/CBS informada inexistente [nItem: 999],52,false,b2e802fcc028
+UB14-20,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1024,Rejeição: Classificação Tributária do IBS e da CBS incompatível com o CST informado [nItem: 999],52,false,af4e65ca06e5
+UB14-25,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1025,Rejeição: cClassTrib do IBS/CBS não permitido neste modelo de DFe [nItem: 999],52,false,1b5eacd26abd
+UB14-30,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1043,Rejeição: Índice de mistura do Biocombustível inferior ao obrigatório para esta Classificação Tributária do IBS e CBS [nItem: 999],52,false,3fb7eb153eb2
+UB14-50,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1059,Rejeição: Índice de mistura do Biocombustível superior ao obrigatório para esta Classificação P Tributária do IBS e CBS [nItem: 999] o --,52,false,cc1510cdebc5
+UB14-60,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1202,Rejeição: cClassTrib incompatível com a finalidade da nota ou com o tipo de Nota de Débito ou Crédito [nItem: 999],52,false,9d38b8dab109
+UB14-70,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1200,Rejeição: cClassTrib incompatível com o tipo de Nota o: de Débito [nItem: 999],53,false,e5ffc5799c7e
+UB14-80,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1201,Rejeição: cClassTrib incompatível com o tipo de Nota de Crédito [nItem: 999] -x- -x- -x-,53,false,11cf13edaff5
+UB16a-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1308,Rejeição: Grupo de Redução da Base de Cálculo informado indevidamente [nItem: 999],53,false,3fdf774c7b04
+UB16a-20,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1309,Rejeição: Grupo de Redução da Base de Cálculo não informado [nItem: 999],53,false,9eaf74443914
+UB16a-30,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1310,Rejeição: Nenhum valor informado no Grupo de Redução da Base de Cálculo do IBS e CBS [nItem: 999],53,false,61aabb62c4fa
+UB16b-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1311,Rejeição: Valor da Redução da Base de Cálculo do IBS maior que a base de cálculo do IBS [nItem: 999],53,false,6deb499a4d4d
+UB16c-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1312,Rejeição: Valor da Redução da Base de Cálculo da CBS maior que a base de cálculo da CBS [nItem: 999],53,false,b1e731deda97
+UB18-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1026,Rejeição: Alíquota do IBS da UF inválida [nItem: 999] 028.,53,false,6319745c067a
+UB18-20,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1313,Rejeição: Alíquota do IBS da UF inválida na compra governamental [nItem: 999] ”:,54,false,e9b319c0c95d
+UB22-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1029,Rejeição: CST do IBS/CBS informado não permite informação de diferimento Estadual [nItem: 999],55,false,dcddb847a09c
+UB22-20,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1030,Rejeição: CST do IBS/CBS informado obriga informação de diferimento Estadual [nItem: 999],55,false,fd430f24d7bf
+UB23-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1031,Rejeição: Valor do Diferimento da UF difere do o calculado [nItem: 999] és,55,false,2f7613086624
+UB24-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1111,Rejeição: Grupo de Devolução do IBS da UF informado indevidamente [nItem: 999],55,false,e671b8377d4f
+UB26-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1032,Rejeição: CST do IBS/CBS informado não permite informação de redução de alíquota Estadual [nItem: 999],55,false,1fe237388a0c
+UB26-20,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1033,Rejeição: Não informado o grupo de redução de alíquota Estadual [nItem: 999],55,false,57a2ea5612b7
+UB27-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1034,Rejeição: Percentual de redução de alíquota da UF não é válido para este cClassTrib [nItem: 999],55,false,e55f5a72a18c
+UB28-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1035,Rejeição: Valor da Alíquota Efetiva do IBS da UF calculado incorretamente [nItem: 999],56,false,2f64014253a8
+UB35-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1041,Rejeição: Valor do IBS da UF difere do calculado [nItem: 999],56,false,37d3d125e02e
+UB37-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1036,Rejeição: Alíquota do IBS do Município inválida [nItem: 999] 028.,57,false,a7fa9e47d2ad
+UB37-20,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1314,Rejeição: Alíquota do IBS do Município inválida na compra governamental [nItem: 999] ”:,57,false,a2e9c484ca46
+UB40-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1044,Rejeição: CST do IBS/CBS informado obriga informação de diferimento Municipal [nItem: 999],58,false,4bf21241db3e
+UB40-20,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1083,Rejeição: CST do IBS/CBS informado não permite informação de diferimento Municipal [nItem: 999],58,false,748cd24cc2f6
+UB42-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1045,Rejeição: Valor do Diferimento do Município difere do do calculado [nItem: 999] invés,58,false,4e111bf48d48
+UB43-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1112,Rejeição: Grupo de Devolução do IBS do Município informado indevidamente [nItem: 999],58,false,01086c92629c
+UB45-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1007,Rejeição: CST do IBS/CBS informado não permite informação de redução de alíquota municipal [nItem: 999],58,false,626d5807508f
+UB45-20,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1074,Rejeição: Não informado o grupo de redução de alíquota Municipal [nItem: 999],58,false,c84ab0f1b0a6
+UB46-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1046,Rejeição: Percentual de redução de alíquota do Município não é válido para este cClassTrib [nItem: 999],58,false,111ee412d8c8
+UB47-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1047,Rejeição: Valor da Alíquota Efetiva do IBS do Município calculado incorretamente [nItem: 999],59,false,5bb4e1a3f771
+UB54-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1052,Rejeição: Valor do IBS Municipal difere do calculado [nItem: 999],59,false,deb8a0d72c38
+UB54a-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1150,Rejeição: Valor do IBS do Item (vIBS) difere do calculado [nItem: 999],59,false,cf8d738f31b5
+UB56-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1037,Rejeição: Alíquota da CBS inválida [nItem: 999] =,59,false,fa4e4972ec39
+UB56-20,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1037,Rejeição: Alíquota da CBS inválida [nItem: 999] e,61,false,497dee4f4d30
+UB56a-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,65,1315,Rejeição: Indicador de enquadramento no Artigo 408 da LC 214/25 informado indevidamente [nItem: 999],61,false,4cf1e48389c9
+UB56a-20,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1316,Rejeição: Indicador de enquadramento no Artigo 408 da LC 214/25 não permitido para a finalidade de emissão informada [nItem: 999],61,false,9b14a2bd8aab
+UB59-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1061,Rejeição: CST do IBS/CBS informado obriga informação de diferimento da CBS [nItem: 999],62,false,de570b245beb
+UB59-20,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1090,Rejeição: CST do IBS/CBS informado não permite informação de diferimento da CBS [nItem: 999],62,false,8497fc95960b
+UB61-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1062,Rejeição: Valor do Diferimento da CBS difere do calculado [nItem: 999],62,false,9de07efa00d9
+UB62-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,65,1187,Rejeição: Grupo de Devolução da CBS informado indevidamente [nItem: 999],62,false,d07bc6f062ef
+UB62a-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1188,Rejeição: Percentual de devolução da CBS não informado [nItem: 999],62,false,098a4727906e
+UB63-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1189,Rejeição: Valor da CBS devolvida difere do calculado [nItem: 999],62,false,d94ee621a68f
+UB64-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1028,Rejeição: CST do IBS/CBS informado não permite informação de redução de alíquota da CBS [nItem: 999],62,false,407edf7469b0
+UB64-20,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1079,Rejeição: Não informado o grupo de redução de alíquota da CBS [nItem: 999],62,false,d16d153b1c95
+UB65-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1063,Rejeição: Percentual de redução de alíquota da CBS não é válido para este cClassTrib [nItem: 999],63,false,ba8e7d300341
+UB66-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1064,Rejeição: Valor da Alíquota Efetiva da CBS calculado incorretamente [nItem: 999],63,false,714c3a60294b
+UB66a-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1190,Rejeição: Inscrição do emitente na Suframa não informado,63,false,4e52f35859b1
+UB66a-20,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1191,Rejeição: Grupo de operações em áreas incentivadas (ALC/ZFM) - CBS (alíquota zero) não permitido [nItem: 999] 66,63,false,b74c903b9254
+UB66c-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1192,Rejeição: Número do processo na Suframa não informado [nItem: 999],65,false,c2bc9920c013
+UB66e-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1218,Rejeição: Valor da CBS para operação fora de áreas ou regimes incentivado difere do calculado [nItem: 999],65,false,c6eeac78c35a
+UB67-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1069,Rejeição: Valor da CBS difere do calculado [nItem: 999],65,false,038784abe1ac
+UB68-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1065,Rejeição: Classificação Tributária do IBS e da CBS informada obriga informação da tributação regular [nItem: 999],65,false,31b73c10b9eb
+UB68-11,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1114,Rejeição: Classificação Tributária do IBS e da CBS informada não permite informação da tributação regular [nItem: 999],65,false,2278e112085b
+UB69-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1066,Rejeição: CST do IBS e da CBS informado no grupo de tributação regular inexistente [nItem: 999],65,false,c79bafef4b5f
+UB70-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1067,Rejeição: Classificação Tributária do IBS e da CBS informada no grupo de tributação regular inexistente [nItem: 999],65,false,8446243256be
+UB72-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1040,Rejeição: Valor do Tributo Regular da UF difere do calculado [nItem: 999],65,false,4ae7af1391b1
+UB72b-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1051,Rejeição: Valor do Tributo Regular do Município difere do calculado [nItem: 999],65,false,10fb318872fb
+UB72d-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1068,Rejeição: Valor do Tributo Regular da CBS difere do calculado [nItem: 999],66,false,1cc588964072
+UB82a-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1141,Rejeição: Grupo de informações da composição do valor do IBS e da CBS em compras governamentais não informado [nItem: 999],66,false,5a1faf4e065f
+UB82a-20,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1142,Rejeição: Soma dos valores de IBS e CBS em compras governamentais divergente [nItem: 999],66,false,013a6441dd89
+UB82a-30,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1144,Rejeição: Grupo de informações da composição do valor do IBS e da CBS em compras governamentais informado indevidamente [nItem: 999],66,false,1740d1c7e04d
+UB85a-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1219,Rejeição: Tributação Monofásica Ad Rem do IBS informada indevidamente [nItem: 999] Observação: Tributação Monofásica do IBS e CBS: Ano IBS CBS 2026 AdValorem AdValorem,66,false,7ea48ee3e4fd
+UB85a-20,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1220,Rejeição: Não informada Tributação Monofásica Ad Rem do IBS [nItem: 999] Observação: Vide tabela acima.,66,false,bb452e90433b
+UB86-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1125,Rejeição: Não informada a Tributação Monofásica Padrão de Combustível do IBS Ad Rem [nItem: 999],66,false,e740fc5b4b61
+UB86-20,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1126,Rejeição: Informada indevidamente a Tributação Monofásica Padrão de Combustível do IBS Ad Rem [nItem: 999],67,false,894f5eec61aa
+UB86c-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1221,Rejeição: Valor do IBS Monofásico Padrão Ad Rem difere do calculado [nItem: 999],67,false,596a99fe763c
+UB87-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1127,Rejeição: Não informada a Tributação Monofásica de Combustível com Retenção do IBS Ad Rem [nItem: 999],67,false,2d34e49f9c42
+UB87-20,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1128,Rejeição: Informada indevidamente a Tributação Monofásica de Combustível com Retenção do IBS Ad Rem [nItem: 999],67,false,2d99f360f9de
+UB87c-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1222,Rejeição: Valor do IBS Monofásico Ad Rem com Retenção difere do calculado [nItem: 999],67,false,bea982cc230d
+UB88-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1108,Rejeição: Não informada a Tributação Monofásica Retida Anteriormente do IBS Ad Rem [nItem: 999],67,false,a7bdf8e6ab31
+UB88-20,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1109,Rejeição: Informada indevidamente a Tributação Monofásica Retida Anteriormente do IBS Ad Rem [nItem: 999] Obrig. 1223 Rejeição: Valor do IBS Monofásico Ad Rem retido,67,true,a88ba30b2120
+UB89-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1224,Rejeição: Não informado o grupo de informações sobre mistura de EAC com gasolina A em percentual inferior ou superior ao obrigatório do IBS Monofásico Ad Rem [nItem: 999],68,false,147cf0f98ad4
+UB89-20,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1225,Rejeição: Informado indevidamente o grupo de informações sobre mistura de EAC com gasolina A em percentual inferior ou superior ao obrigatório do IBS Monofásico Ad Rem [nItem: 999],68,false,060b3a574935
+UB89a-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1226,Rejeição: Quantidade de Biocombustível (EAC) a recolher ou a ressarcir do IBS Monofásico Ad Rem difere do calculado [nItem: 999],69,false,8943832a74e0
+UB89b-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1227,Rejeição: Valor do IBS Monofásico Ad Rem correspondente a diferença em relação ao pBioObrigatorio difere do calculado [nItem: 999],69,false,32048abd912b
+UB90-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1228,Rejeição: Tributação Monofásica Ad Valorem do IBS informada indevidamente [nItem: 999] Observação: Tributação Monofásica do IBS e CBS: Ano IBS CBS 2026 AdValorem AdValorem,69,false,2e6ba7e4b202
+UB90-20,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1229,Rejeição: Não informada Tributação Monofásica Ad Valorem do IBS [nItem: 999] Observação: Vide tabela acima.,69,false,3de7f29e40ba
+UB91-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1230,Rejeição: Não informada a Tributação Monofásica Padrão de Combustível do IBS Ad Valorem [nItem: 999],69,false,c75dcbce4b91
+UB91-20,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1231,Rejeição: Informada indevidamente a Tributação Monofásica Padrão de Combustível do IBS Ad Valorem [nItem: 999],69,false,0fdfdb64595a
+UB91c-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1232,Rejeição: Valor do IBS Monofásico Padrão Ad Valorem Estadual difere do calculado [nItem: 999],70,false,67a71bc9917e
+UB91e-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1233,Rejeição: Valor do IBS Monofásico Padrão Ad Valorem Municipal difere do calculado [nItem: 999],70,false,a985de2ecd70
+UB91f-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1234,Rejeição: Valor do IBS Monofásico Padrão Ad Valorem difere do calculado [nItem: 999],70,false,2480e82b27a1
+UB92-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1235,Rejeição: Não informada a Tributação Monofásica de Combustível com Retenção do IBS Ad Valorem [nItem: 999],70,false,42972f002573
+UB92-20,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1236,Rejeição: Informada indevidamente a Tributação Monofásica de Combustível com Retenção do IBS Ad Valorem [nItem: 999],70,false,2d8cbda8b40e
+UB92c-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1237,Rejeição: Valor do IBS Monofásico Ad Valorem com Retenção difere do calculado [nItem: 999],70,false,c5f0d4a0917c
+UB93-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1238,Rejeição: Não informada a Tributação Monofásica Retida Anteriormente do IBS Ad Valorem [nItem: 999],71,false,78d890ed8871
+UB93-20,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1239,Rejeição: Informada indevidamente a Tributação Monofásica Retida Anteriormente do IBS Ad Valorem [nItem: 999] Obrig. 1240 Rejeição: Valor do IBS Monofásico Ad Valorem retido,71,true,9f898a687656
+UB94-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1241,Rejeição: Não informado o grupo de informações sobre mistura de EAC com gasolina A em percentual inferior ou superior ao obrigatório do IBS Monofásico Ad Valorem [nItem: 999],71,false,69e05d487f4b
+UB94-20,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1242,Rejeição: Informado indevidamente o grupo de informações sobre mistura de EAC com gasolina A em percentual inferior ou superior ao obrigatório do IBS Monofásico Ad Valorem [nItem: 999],72,false,999bdd2567cb
+UB94a-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1243,Rejeição: Quantidade de Biocombustível (EAC) a recolher ou a ressarcir do IBS Monofásico Ad Valorem difere do calculado [nItem: 999],72,false,16daf7229862
+UB94b-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1244,Rejeição: Valor do IBS Monofásico Ad Valorem correspondente a diferença em relação ao pBioObrigatorio difere do calculado [nItem: 999],72,true,6fb04b1dd710
+UB95a-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1245,Rejeição: Tributação Monofásica Ad Rem da CBS informada indevidamente [nItem: 999] Observação: Tributação Monofásica do IBS e CBS: Ano IBS CBS 2026 AdValorem AdValorem,73,false,c1fe21925091
+UB95a-20,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1246,Rejeição: Não informada Tributação Monofásica Ad Rem da CBS [nItem: 999] Observação: Vide tabela acima.,73,false,02c16a272977
+UB96-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1247,Rejeição: Não informada a Tributação Monofásica Padrão de Combustível da CBS Ad Rem [nItem: 999],73,false,8b23b2730e57
+UB96-20,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1248,Rejeição: Informada indevidamente a Tributação Monofásica Padrão de Combustível da CBS Ad Rem [nItem: 999],73,false,ae5b8e565e40
+UB96c-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1249,Rejeição: Valor da CBS Monofásica Padrão Ad Rem difere do calculado [nItem: 999],74,false,44969d0db61f
+UB97-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1250,Rejeição: Não informada a Tributação Monofásica de Combustível com Retenção da CBS Ad Rem [nItem: 999],74,false,c3f1caff0a88
+UB97-20,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1251,Rejeição: Informada indevidamente a Tributação Monofásica de Combustível com Retenção da CBS Ad Rem [nItem: 999],74,false,0e7b0d3b0c6f
+UB97c-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1252,Rejeição: Valor da CBS Monofásica Ad Rem com Retenção difere do calculado [nItem: 999],74,false,1c7d5a1f50bd
+UB98-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1253,Rejeição: Não informada a Tributação Monofásica Retida Anteriormente da CBS Ad Rem [nItem: 999],74,false,de5cf0bd08b7
+UB98-20,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1254,Rejeição: Informada indevidamente a Tributação Monofásica Retida Anteriormente da CBS Ad Rem [nItem: 999] 1255 Rejeição: Valor da CBS Monofásica Ad Rem retido anteriormente difere do calculado [nItem: 999],74,true,e720c4698dca
+UB99-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1148,Rejeição: Não informado o grupo de informações sobre mistura de EAC com gasolina A em percentual inferior ou superior ao obrigatório da CBS Monofásica Ad Rem [nItem: 999],75,false,c2e600052d8f
+UB99-20,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1149,Rejeição: Informado indevidamente o grupo de informações sobre mistura de EAC com gasolina A em percentual inferior ou superior ao obrigatório da CBS Monofásica Ad Rem [nItem: 999],75,false,c5e114e3a74f
+UB99a-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1256,Rejeição: Quantidade de Biocombustível (EAC) a recolher ou a ressarcir da CBS Monofásica Ad Rem difere do calculado [nItem: 999],75,false,039a4025f5dd
+UB99b-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1257,Rejeição: Valor da CBS Monofásica Ad Rem correspondente a diferença em relação ao pBioObrigatorio difere do calculado [nItem: 999],76,false,c491a8c758fe
+UB100-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1258,Rejeição: Tributação Monofásica Ad Valorem da CBS informada indevidamente [nItem: 999] Observação: Tributação Monofásica do IBS e CBS: Ano IBS CBS 2026 AdValorem AdValorem,76,false,dcba853d81e3
+UB100-20,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1259,Rejeição: Não informada Tributação Monofásica Ad Valorem da CBS [nItem: 999] Observação: Vide tabela acima.,76,false,dddb09336ab9
+UB101-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1260,Rejeição: Não informada a Tributação Monofásica Padrão de Combustível da CBS Ad Valorem [nItem: 999],76,false,818c9fa4a210
+UB101-20,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1261,Rejeição: Informada indevidamente a Tributação Monofásica Padrão de Combustível da CBS Ad Valorem [nItem: 999],76,false,cf272b2b7076
+UB101c-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1262,Rejeição: Valor da CBS Monofásica Padrão Ad Valorem difere do calculado [nItem: 999],77,false,2fb3423568fd
+UB102-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1263,Rejeição: Não informada a Tributação Monofásica de Combustível com Retenção da CBS Ad Valorem [nItem: 999],77,false,3048f6e88c3b
+UB102-20,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1264,Rejeição: Informada indevidamente a Tributação Monofásica de Combustível com Retenção da CBS Ad Valorem [nItem: 999],77,false,f8f3bb96ab20
+UB102c-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1265,Rejeição: Valor da CBS Monofásica Ad Valorem com Retenção difere do calculado [nItem: 999],77,false,609b4c107be5
+UB103-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1266,Rejeição: Não informada a Tributação Monofásica Retida Anteriormente da CBS Ad Valorem [nItem: 999],77,false,0150d190ed4e
+UB103-20,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1267,Rejeição: Informada indevidamente a Tributação Monofásica Retida Anteriormente da CBS Ad Valorem [nItem: 999] brig. 1268 Rejeição: Valor da CBS Monofásica Ad Valorem retido,77,true,f34e7a03e032
+UB104-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1269,Rejeição: Não informado o grupo de informações sobre mistura de EAC com gasolina A em percentual inferior ou superior ao obrigatório da CBS Monofásica Ad Valorem [nItem: 999],78,false,23f529014bf0
+UB104-20,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1270,Rejeição: Informado indevidamente o grupo de informações sobre mistura de EAC com gasolina A em percentual inferior ou superior ao obrigatório da CBS Monofásica Ad Valorem [nItem: 999],78,false,d663e1e05840
+UB104a-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1271,Rejeição: Quantidade de Biocombustível (EAC) a recolher ou a ressarcir da CBS Monofásica Ad Valorem difere do calculado [nItem: 999],78,false,5da23d5e07c1
+UB104b-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1272,Rejeição: Valor da CBS Monofásica Ad Valorem correspondente a diferença em relação ao pBioObrigatorio difere do calculado [nItem: 999],79,true,ea45fa672c30
+UB105a-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1070,Rejeição: Valor do IBS monofásico difere do calculado [nItem: 999],79,true,46fa67d7a58f
+UB105b-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1071,Rejeição: Valor da CBS monofásico difere do calculado [nItem: 999],79,true,e7811ce8b0e0
+UB106-30,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1133,Rejeição: Finalidade de Emissão da Nota Fiscal incompatível com o Grupo de Transferência de Crédito [nItem: 999],79,false,441f6b78093c
+UB106-31,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1168,Rejeição: Tipo de Nota de Débito ou Crédito incompatível com o Grupo de Transferência de Crédito [nItem: 999],79,false,f8f53543e862
+UB106-40,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1129,Rejeição: Valor do IBS ou da CBS deve ser maior que zero na transferência de crédito. [nItem: 999],79,false,5dd5d1b3f594
+UB112-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1169,Rejeição: Grupo de Ajuste de Competência informado indevidamente [nItem: 999],79,false,8c297ebf2804
+UB112-20,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1170,Rejeição: Grupo de Ajuste de Competência não informado [nItem: 999],79,false,847ec01b6a39
+UB112-30,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1171,Rejeição: Valor do IBS ou da CBS deve ser maior que zero no ajuste de competência [nItem: 999],80,false,38beef6fd7b7
+UB116-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55/65,1172,Rejeição: Grupo de Estorno de Crédito informado indevidamente [nItem: 999],80,false,91862fc33e3d
+UB116-20,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1173,Rejeição: Grupo de Estorno de Crédito não informado [nItem: 999],80,false,d607895d79d8
+UB116-30,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1174,Rejeição: Valor do IBS ou da CBS deve ser maior que zero no estorno de crédito [nItem: 999],80,false,24be500ea287
+UB116-40,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1317,Rejeição: Nota de Perda em Estoque sem informação de estorno de crédito e sem informação de ICMS [nItem: 999],80,false,151727467efd
+UB118a-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1318,Rejeição: Data da perda não informada [nItem: 999],80,false,273c156b9ae8
+UB118a-20,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1319,Rejeição: Data da perda informada indevidamente [nItem: 999],80,false,6850e8e66c8a
+UB118a-30,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1320,Rejeição: Data da perda menor que a data permitida [nItem: 999],80,false,38190acb20ac
+UB118a-40,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1321,Rejeição: Data da perda maior que a data atual [nItem: 999],80,false,a54a3b8b525c
+UB120-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,65,1049,Rejeição: Não é permitido o uso de Crédito Presumido na NFC-e modelo 65 [nItem: 999],80,false,e7bf9308f1c4
+UB120-20,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1175,Rejeição: Grupo de Crédito Presumido na Operação informado indevidamente [nItem: 999],80,false,2f0d671c1d17
+UB122-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1055,Rejeição: Código de Crédito Presumido (cCredPres) da Operação inexistente [nItem: 999],81,false,e72a1ce318d6
+UB122-20,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1322,Rejeição: cClassTrib incompatível com o cCredPres informado [nItem: 999],81,false,2ef9df566607
+UB122-30,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1322,Rejeição: cClassTrib incompatível com o cCredPres informado [nItem: 999],81,false,154379e73cfb
+UB122-40,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1323,Rejeição: cCredPres informado exige indBemMovelUsado igual a 1 [nItem: 999],81,false,fb32e11951b9
+UB122a-05,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,215,Rejeição: Falha no esquema XML Observação: Validação realizada pelo Schema XML,81,false,57ef0dd46634
+UB122a-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1324,Rejeição: Declaração de pagamento ao fornecedor informada indevidamente [nItem: 999],81,false,fcb3f2428caf
+UB122a-20,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1325,Rejeição: Declaração de pagamento ao fornecedor não informada [nItem: 999],81,false,aafa27ba4a42
+UB123-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1053,Rejeição: Crédito Presumido para o IBS informado indevidamente [nItem: 999],81,false,490630c1ec60
+UB123-20,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1054,Rejeição: Crédito Presumido para o IBS não informado [nItem: 999],81,false,e7b8c22c5b88
+UB125-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1107,Rejeição: Valor do Crédito Presumido do IBS não pode ser superior a vProd [nItem: 999],82,false,7681c4207d1e
+UB126-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1056,Rejeição: Valor do Crédito Presumido em condição suspensiva do IBS informado indevidamente [nItem: 999] 04-,82,false,00cbe9a0d42d
+UB127-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1050,Rejeição: Crédito Presumido para a CBS informado indevidamente [nItem: 999],82,false,1653d3761579
+UB127-20,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1058,Rejeição: Crédito Presumido para a CBS não informado [nItem: 999],82,false,a0c53434f32a
+UB129-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1124,Rejeição: Valor do Crédito Presumido da CBS não pode ser superior a vProd [nItem: 999],82,false,0be6d50fb9c6
+UB130-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1060,Rejeição: Valor do Crédito Presumido da CBS informado indevidamente [nItem: 999] 04-,82,false,84126a05a17f
+UB131-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,65,1138,Rejeição: Não é permitido o uso de Crédito Presumido ZFM na NFC-e modelo 65 [nItem: 999],82,false,0664c2a5b748
+UB131-20,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1134,Rejeição: CST do IBS/CBS informado não permite informação do grupo para apropriação de crédito presumido de IBS sobre o saldo devedor na ZFM [nItem: 999],82,false,176977a14297
+UB131-30,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1135,Rejeição: CST do IBS/CBS informado exige a informação do grupo para apropriação de crédito presumido de IBS sobre o saldo devedor na ZFM [nItem: 999],82,false,2254d5fdf63a
+UB131-40,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1158,Rejeição: Tipo de Nota de Crédito não permite o grupo para apropriação de crédito presumido de IBS sobre o saldo devedor na ZFM [nItem: 999],83,false,bfc28b23b427
+UB131-50,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1159,Rejeição: Tipo de Nota de Crédito exige o grupo para o apropriação de crédito presumido de IBS sobre o saldo devedor na ZFM [nItem: 999],83,false,0d244de1edfd
+UB132-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1160,Rejeição: Ano e mês referência do período de apuração superior ao ano e mês atual [nItem: 999],83,false,8b78c7b299b7
+UB133-10,1.60,UB Informações dos tributos IBS / CBS e Imposto Seletivo,55,1136,Rejeição: Não é possível repetir o Tipo de Classificação para o cálculo do crédito presumido na ZFM neste DFe [nItem: 999],83,false,80d2886bb013
+VB01-05,1.60,VB Total do item da NF-e,55/65,1137,Rejeição: Valor total do Item (vItem) não informado [nItem: 999],83,true,0c0d734eb7d7
+VB01-10,1.60,VB Total do item da NF-e,55/65,1105,Rejeição: Valor total do Item (vItem) difere do somatório dos valores que o compõem [nItem: 999],83,true,c3f96df34a78
+VB01-20,1.60,VB Total do item da NF-e,55,1105,Rejeição: Valor total do Item (vItem) difere do somatório dos valores que o compõem [nItem: 999],84,true,66c7b23833ee
+VC02-04,1.60,VC Referenciamento de item de outro Documento Fiscal Eletrônico - DF-e,55/65,708,Rejeição: NFC-e ou NF-e com DANFE Simplificado Tipo 2 não pode referenciar documento fiscal [nItem: 999],84,false,2d25a436ba78
+VC02-05,1.60,VC Referenciamento de item de outro Documento Fiscal Eletrônico - DF-e,55,1010,Rejeição: NF-e com referenciamento de documento a nível de nota e a nível de item [nItem: 999],84,false,dc4686f9e924
+VC02-10,1.60,VC Referenciamento de item de outro Documento Fiscal Eletrônico - DF-e,55,1038,Rejeição: DFeReferenciado não informado [nItem: 999],84,false,512a42e2104b
+VC02-07,1.60,VC Referenciamento de item de outro Documento Fiscal Eletrônico - DF-e,55,1042,Rejeição: NF-e com referenciamento a nível de item informado indevidamente [nItem: 999],84,false,1d7e9c1594df
+VC02-14,1.60,VC Referenciamento de item de outro Documento Fiscal Eletrônico - DF-e,55,321,Rejeição: NF-e de devolução de mercadoria não possui documento fiscal referenciado por item [nItem: 999],85,false,e652389e801c
+VC01-60,1.60,VC Referenciamento de item de outro Documento Fiscal Eletrônico - DF-e,55,1326,Rejeição: Informado mais de uma ocorrência do grupo DFeReferenciado [nItem: 999],85,false,189368192460
+VC01-70,1.60,VC Referenciamento de item de outro Documento Fiscal Eletrônico - DF-e,55,1327,Rejeição: DFeReferenciado não informado para IBS/CBS na Nota de Perda em Estoque [nItem: 999],85,false,93b72d1cb103
+VC02-02,1.60,VC Referenciamento de item de outro Documento Fiscal Eletrônico - DF-e,55,1328,Rejeição: DFe referenciado no item com a mesma Chave de Acesso do DFe atual [nItem: 999],85,false,c3c4c9c5ab7d
+VC02-03,1.60,VC Referenciamento de item de outro Documento Fiscal Eletrônico - DF-e,55,1329,Rejeição: Chave de Acesso do DFe referenciado no item inválida [nItem: 999],85,false,12ac45dd5a38
+VC02-20,1.60,VC Referenciamento de item de outro Documento Fiscal Eletrônico - DF-e,55,1072,Rejeição: DFe/Item referenciado em duplicidade [nItem: 999],85,true,0e3cfec9f2b0
+VC02-30,1.60,VC Referenciamento de item de outro Documento Fiscal Eletrônico - DF-e,55,1130,Rejeição: Mais de um documento fiscal referenciado [nItem: 999],85,false,b4bd4cd73b0a
+VC02-40,1.60,VC Referenciamento de item de outro Documento Fiscal Eletrônico - DF-e,55,679,Rejeição: Chave de Acesso referenciada com Modelo inválido [nItem:nnn],86,false,fc9c30f3d882
+VC02-50,1.60,VC Referenciamento de item de outro Documento Fiscal Eletrônico - DF-e,55,708,Rejeição: NFC-e ou NF-e com DANFE Simplificado Tipo 2 não pode referenciar documento fiscal,86,false,12b5aa6612d6
+VC02-60,1.60,VC Referenciamento de item de outro Documento Fiscal Eletrônico - DF-e,55,1193,Rejeição: Emitente das NFe Referenciadas deve ser o mesmo em todos os itens [nItem: 999],86,false,fe23e3947791
+VC02-70,1.60,VC Referenciamento de item de outro Documento Fiscal Eletrônico - DF-e,55,1194,Rejeição: Destinatário da NF-e deve ser igual ao Emitente da NF referenciada [nItem: 999],86,false,cc4e84801aa3
+VC02-72,1.60,VC Referenciamento de item de outro Documento Fiscal Eletrônico - DF-e,55,1330,Rejeição: Emitente da NF-e deve ser igual ao Emitente da NF referenciada [nItem: 999],86,false,2ffa81843911
+VC03-10,1.60,VC Referenciamento de item de outro Documento Fiscal Eletrônico - DF-e,55,1039,Rejeição: nItem do DFeReferenciado informado indevidamente [nItem: 999],86,false,679424850ef6
+VC03-20,1.60,VC Referenciamento de item de outro Documento Fiscal Eletrônico - DF-e,55,1048,Rejeição: nItem do DFeReferenciado não informado [nItem: 999],87,true,9e40e872264f
+VC04-10,1.60,VC Referenciamento de item de outro Documento Fiscal Eletrônico - DF-e,55,1331,Rejeição: Indicador do tributo a ser estornado do DF-e referenciado informado indevidamente [nItem: 999],87,false,a4d61f1f58e7
+VC04-20,1.60,VC Referenciamento de item de outro Documento Fiscal Eletrônico - DF-e,55,1332,Rejeição: Indicador do tributo a ser estornado do DF-e referenciado não informado [nItem: 999],87,false,0e01f7ad52dd
+VC04-30,1.60,VC Referenciamento de item de outro Documento Fiscal Eletrônico - DF-e,55,1333,Rejeição: Indicador do tributo a ser estornado do DF-e referenciado exige grupo IBSCBS [nItem: 999],87,false,706f8b976aad
+VC04-32,1.60,VC Referenciamento de item de outro Documento Fiscal Eletrônico - DF-e,55,1334,Rejeição: Indicador do tributo a ser estornado do DF-e referenciado incompatível com o cClassTrib [nItem: 999],87,false,841cecd2be9a
+VC04-40,1.60,VC Referenciamento de item de outro Documento Fiscal Eletrônico - DF-e,55,1335,Rejeição: Indicador do tributo a ser estornado do DF-e referenciado exige grupo ICMS [nItem: 999],87,false,38b1e3268cf9
+VC04-50,1.60,VC Referenciamento de item de outro Documento Fiscal Eletrônico - DF-e,55,1336,Rejeição: Indicador do tributo a ser estornado do DF-e referenciado incompatível com o grupo IBSCBS [nItem: 999],87,false,b292e13b960e
+VC04-60,1.60,VC Referenciamento de item de outro Documento Fiscal Eletrônico - DF-e,55,1337,Rejeição: Indicador do tributo a ser estornado do DF-e referenciado incompatível com o grupo ICMS [nItem: 999],87,false,b310324b3d86
+VD01-10,1.60,VD Grupo de notas de antecipação de pagamento,65,1146,Rejeição: Nota Fiscal de Antecipação de Pagamento referenciada indevidamente [nItem: 999],87,false,a449e7fe1862
+VD01-20,1.60,VD Grupo de notas de antecipação de pagamento,55,1338,Rejeição: Informada Nota Fiscal de Antecipação de Pagamento no item e no cabeçalho [nItem: 999],88,false,1e6b07bc721e
+VD03-05,1.60,VD Grupo de notas de antecipação de pagamento,55,1339,Rejeição: Informado mais de uma vez uma mesma chave de acesso de Antecipação de Pagamento [nItem: 999],88,false,aecffa54e35f
+VD03-10,1.60,VD Grupo de notas de antecipação de pagamento,55,1340,Rejeição: Nota Fiscal de Antecipação de Pagamento com Chave de Acesso inválida [nItem: 999],88,false,516ec2a14f87
+VD03-20,1.60,VD Grupo de notas de antecipação de pagamento,55,1341,Rejeição: Chave de Acesso da Nota Fiscal de Antecipação de Pagamento com modelo diferente de 55 [nItem: 999],88,false,aaa030a0a612
+VD03-30,1.60,VD Grupo de notas de antecipação de pagamento,55,1342,Rejeição: Referenciada Nota Fiscal de antecipação de pagamento com a mesma Chave de Acesso da Nota Fiscal atual [nItem: 999],88,false,418888133691
+W07-10,1.60,W03 Total da NF-e - IBS / CBS / IS,55/65,564,Rejeição: Total do Produto / Serviço difere do somatório dos itens,88,false,d30440b56180
+W16-10,1.60,W03 Total da NF-e - IBS / CBS / IS,55/65,610,Rejeição: Total da NF difere do somatório dos Valores que compõem o valor Total da NF,88,false,ca4ac035f151
+W31-10,1.60,W03 Total da NF-e - IBS / CBS / IS,55/65,1073,Rejeição: Total de IS informado indevidamente,89,false,b2dbf1a079da
+W31-20,1.60,W03 Total da NF-e - IBS / CBS / IS,55/65,1117,Rejeição: Total de IS não informado,89,false,0386b5a7f027
+W33-10,1.60,W03 Total da NF-e - IBS / CBS / IS,55/65,1075,Rejeição: Total do Imposto Seletivo difere da soma dos itens,89,true,716f211ea3aa
+W34-10,1.60,W03 Total da NF-e - IBS / CBS / IS,55/65,1118,Rejeição: Total de IBS e CBS informado indevidamente,89,false,d03c42e5df26
+W34-20,1.60,W03 Total da NF-e - IBS / CBS / IS,55/65,1119,Rejeição: Total de IBS e CBS não informado,89,false,39e307691342
+W35-10,1.60,W03 Total da NF-e - IBS / CBS / IS,55/65,1076,Rejeição: Total da BC do IBS e da CBS difere da soma dos itens,89,false,822b4c5d75d4
+W38-10,1.60,W03 Total da NF-e - IBS / CBS / IS,55/65,1077,Rejeição: Total de Diferimento do IBS UF difere da soma dos itens,89,false,fbe3d1e225ea
+W39-10,1.60,W03 Total da NF-e - IBS / CBS / IS,55/65,1078,Rejeição: Total Devolvido do IBS UF difere da soma dos itens,89,false,9f4e09d81a46
+W41-10,1.60,W03 Total da NF-e - IBS / CBS / IS,55/65,1080,Rejeição: Total de IBS UF difere da soma dos itens,89,false,afb9cad41373
+W43-10,1.60,W03 Total da NF-e - IBS / CBS / IS,55/65,1081,Rejeição: Total de Diferimento do IBS Municipal difere da soma dos itens,89,false,9b318d2a795b
+W44-10,1.60,W03 Total da NF-e - IBS / CBS / IS,55/65,1082,Rejeição: Total Devolvido do IBS Municipal difere da soma dos itens,89,false,910d278b09fc
+W46-10,1.60,W03 Total da NF-e - IBS / CBS / IS,55/65,1084,Rejeição: Total de IBS Municipal difere da soma dos itens,89,false,f6c6658e0a61
+W47-10,1.60,W03 Total da NF-e - IBS / CBS / IS,55/65,1085,Rejeição: Total do IBS difere da soma do vIBS dos itens,89,false,db9831ef4a01
+W48-10,1.60,W03 Total da NF-e - IBS / CBS / IS,55/65,1086,Rejeição: Total de Crédito Presumido do IBS UF difere da soma dos itens,90,false,8b7b62511a6d
+W53-10,1.60,W03 Total da NF-e - IBS / CBS / IS,55/65,1088,Rejeição: Total de Diferimento da CBS difere da soma dos itens,90,false,3e4ffa0ef9c6
+W54-10,1.60,W03 Total da NF-e - IBS / CBS / IS,55/65,1089,Rejeição: Total Devolvido da CBS difere da soma dos itens,90,false,1ea0630d2115
+W56-10,1.60,W03 Total da NF-e - IBS / CBS / IS,55/65,1091,Rejeição: Total de CBS difere da soma dos itens,90,false,fed5d0fb46fa
+W56a-10,1.60,W03 Total da NF-e - IBS / CBS / IS,55/65,1087,Rejeição: Total de Crédito Presumido da CBS difere da soma dos itens,90,false,685d61c52a8c
+W58-10,1.60,W03 Total da NF-e - IBS / CBS / IS,55/65,1092,Rejeição: Total do IBS monofásico difere da soma dos itens,90,false,0d890299f1aa
+W59-10,1.60,W03 Total da NF-e - IBS / CBS / IS,55/65,1093,Rejeição: Total da CBS monofásica difere da soma dos itens,90,false,4bf2e798fb9f
+W59a-10,1.60,W03 Total da NF-e - IBS / CBS / IS,55/65,1120,Rejeição: Total do IBS monofásico sujeito a retenção difere da soma dos itens,90,false,a419f02c9a30
+W59b-10,1.60,W03 Total da NF-e - IBS / CBS / IS,55/65,1121,Rejeição: Total da CBS monofásica sujeita a retenção difere da soma dos itens,90,false,1d668470e9ab
+W59c-10,1.60,W03 Total da NF-e - IBS / CBS / IS,55/65,1122,Rejeição: Total do IBS monofásico retido anteriormente difere da soma dos itens,90,false,988d16008cc7
+W59d-10,1.60,W03 Total da NF-e - IBS / CBS / IS,55/65,1123,Rejeição: Total da CBS monofásica retida anteriormente difere da soma dos itens,90,false,6a863c6607e2
+W59f-10,1.60,W03 Total da NF-e - IBS / CBS / IS,55/65,1176,Rejeição: Total do IBS estornado difere da soma dos itens,90,false,7a2552bef908
+W59g-10,1.60,W03 Total da NF-e - IBS / CBS / IS,55/65,1177,Rejeição: Total da CBS estornada difere da soma dos itens,90,false,e6d2353f926b
+W60-05,1.60,W03 Total da NF-e - IBS / CBS / IS,55/65,1004,Rejeição: Valor total da NF-e com IBS / CBS / IS (vNFTot) não informado,90,true,85b04e36d0e5
+W60-10,1.60,W03 Total da NF-e - IBS / CBS / IS,55/65,1094,Rejeição: Total da NFe difere da soma do total dos g itens da Nota,90,true,fdfaaab4dedd
+YA03-10,1.60,YA Formas de Pagamento,55/65,865,Rejeição: Total dos pagamentos menor que o total da nota e,91,true,5a53b6eff98f
+YA03-20,1.60,YA Formas de Pagamento,55/65,866,Rejeição: Ausência de troco quando o valor dos pagamentos informados for maior que o total da nota,91,false,f4238f6476dc
+YA09-10,1.60,YA Formas de Pagamento,55/65,869,Rejeição: Valor do troco incorreto,91,false,1dd07f9c58ee
+3BA02-10,1.60,3A Banco de Dados: NF-e Referenciada,55,267,Rejeição: Chave de Acesso referenciada inexistente [nRef: xxx],91,false,264e4bd3264b
+3BA02-20,1.60,3A Banco de Dados: NF-e Referenciada,55,268,Rejeição: NF Complementar referencia uma outra NF-e Complementar [nRef: xxx],91,false,e2c5edbd5be3
+3BA02-30,1.60,3A Banco de Dados: NF-e Referenciada,55,686,Rejeição: NF Complementar referencia Nota cancelada [nRef: xxx],91,false,6abc18e55f81
+3BA02-50,1.60,3A Banco de Dados: NF-e Referenciada,55,545,Rejeição: NF-e de devolução com valor total superior a NF-e devolvida,92,false,65561aca9cbd
+3BA02-54,1.60,3A Banco de Dados: NF-e Referenciada,55,546,Rejeição: NF-e de devolução com valor do ICMS superior a NF-e devolvida,92,false,5ec8d2235bb7
+3BA02-58,1.60,3A Banco de Dados: NF-e Referenciada,55,566,Rejeição: NF-e de devolução com valor do FCP superior a NF-e devolvida,93,false,66f5c0025483
+3BA02-64,1.60,3A Banco de Dados: NF-e Referenciada,55,567,Rejeição: NF-e de devolução com valor do ICMS da UF Destino superior a NF-e devolvida,93,false,53cc9f2e5653
+3BA02-68,1.60,3A Banco de Dados: NF-e Referenciada,55,581,Rejeição: NF-e de devolução com valor do FCP da UF Destino superior a NF-e devolvida,94,false,57d2bc9622db
+3BA02-70,1.60,3A Banco de Dados: NF-e Referenciada,55,1095,Rejeição: Chave de acesso referenciada deve existir e não estar cancelada [nRef: xxx],94,false,96fd815bc228
+3VC02-10,1.60,3B Banco de Dados: DF-e Referenciado,55,1343,Rejeição: DF-e Referenciado inexistente ou cancelado [nItem: 999],95,false,c708f0a0cee2
+3VC02-20,1.60,3B Banco de Dados: DF-e Referenciado,55,1344,Rejeição: NF-e de devolução referencia outra NF-e de devolução ou nota de débito ou nota de crédito ou nota cancelada [nItem: 999],95,false,114fbd8fe3e9
+11BC01-10,1.60,11 Banco de Dados: Notas de antecipação de pagamento,65,1146,Rejeição: NF-e referenciada de pagamento antecipado informada indevidamente,95,false,7b92fd4f224f
+11BC01-20,1.60,11 Banco de Dados: Notas de antecipação de pagamento,55,1147,Rejeição: NF-e referenciada de pagamento antecipado inexistente ou cancelada [nOcor:nnn],95,false,179b319de713
+11BC01-30,1.60,11 Banco de Dados: Notas de antecipação de pagamento,55,1143,"Rejeição: NF-e referenciada de pagamento antecipado deve ser do tipo débito, pagamento antecipado [nOcor:nnn]",95,true,37e05a238fd3
+5E17-90,1.60,5 Banco de Dados: Destinatário,55,1345,Rejeição: Grupo de informações de Contranota de Produtor Rural não informado,96,true,d0f92f57b8b8
+5E17-100,1.60,5 Banco de Dados: Destinatário,55,1346,Rejeição: Informado grupo de informações de Contranota de Produtor Rural para Destinatário não Produtor Rural,96,true,8a2310fe8fe2

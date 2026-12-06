@@ -157,8 +157,8 @@ numbers (the owner's rule in the NF-e projects).
 | ADR | Decides | Before milestone |
 |---|---|---|
 | [0012](../adr/0012-nfe-lakehouse-layout.md) (accepted) | NF-e lakehouse layout: Delta tables, partitions, landing paths, delivery control (`ctrl`), budget check (D1, D2) | 1 |
-| 0013 | Fiscal findings model: grain, grades, Δ, append-only + supersede, re-audit scope on `RTC_REF` | 3 |
-| 0014 | Rule catalog and rate seed as versioned data: interpretation status ("to validate"), NT 2025.002 mapping, which rules the authorizer already rejects | 3 |
+| [0013](../adr/0013-nfe-fiscal-findings-model.md) (proposed) | Fiscal findings model: grain, grades, Δ, append-only + supersede, re-audit scope on `RTC_REF` | 3 |
+| [0014](../adr/0014-nfe-rule-catalog-and-rate-seed.md) (proposed) | Rule catalog and rate seed as versioned data: interpretation status ("to validate"), NT 2025.002 mapping, which rules the authorizer already rejects | 3 |
 | 0015 | Bounded agent: intents, query catalog, fact pack, guards, seal, degraded mode | 5 |
 | 0016 | Review and notice workflow: Delta ↔ Postgres sync, approval, what a notice may cite (P2, D3) | 6 |
 | 0017 | L2 classifier: candidate filtering, model chosen by measurement on this CPU, gate | 7 |

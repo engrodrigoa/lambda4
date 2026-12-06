@@ -195,6 +195,7 @@ pipelines/nfe/
   silver_model.py             silver contract: XML path -> typed column specs, from_xml schemas derived from them,
                               entry-rule reasons (amendment 2026-12-05)
   gates/silver_truth.py       ground-truth gate of the silver (the only package that reads truth/ and nfe_eval)
+  rules/catalog.yml           rule catalog, versioned data (ADR 0014); nt_2025_002_index.csv + nt_index.py: NT rule index
   nfe00_preflight.py          disks, budget, inbox scan
   nfe01_claim.py              claim + custody + delivery control
   nfe02_bronze.py             custody → nfe_bronze.xml_raw
