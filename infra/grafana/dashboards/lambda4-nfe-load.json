@@ -1,7 +1,7 @@
 {
   "uid": "lambda4-nfe-load",
   "title": "NF-e · Saúde da carga",
-  "description": "NF-e ingest (nfe_ingest): delivery batches from the inbox to custody (sha256 per file) and to Delta bronze. Part 1 of the load-health board (milestone 1 of design 0003); silver joins in milestone 2.",
+  "description": "NF-e ingest (nfe_ingest): delivery batches from the inbox to custody (sha256 per file), Delta bronze and silver (notes, items, events) with quarantine; the ground-truth gate of the silver (milestones 1 and 2 of design 0003).",
   "tags": [
     "lambda4",
     "nfe",
@@ -500,7 +500,7 @@
     },
     {
       "type": "stat",
-      "title": "Rows written (bronze)",
+      "title": "Rows (bronze / silver notes+events)",
       "description": "",
       "datasource": {
         "type": "grafana-postgresql-datasource",
@@ -513,7 +513,7 @@
             "type": "grafana-postgresql-datasource",
             "uid": "pg-lambda"
           },
-          "rawSql": "SELECT coalesce(sum(rows_out), 0) FROM audit.task_run WHERE run_id = '$run_id' AND task_id = 'nfe02_bronze'",
+          "rawSql": "SELECT coalesce(sum(rows_out) FILTER (WHERE task_id = 'nfe02_bronze'), 0) AS bronze, coalesce(sum(rows_out) FILTER (WHERE task_id = 'nfe03_silver'), 0) AS silver FROM audit.task_run WHERE run_id = '$run_id'",
           "format": "table",
           "rawQuery": true,
           "editorMode": "code"
@@ -1332,7 +1332,7 @@
             "type": "grafana-postgresql-datasource",
             "uid": "pg-lambda"
           },
-          "rawSql": "SELECT DISTINCT ON (fields->>'batch_id') fields->>'batch_id' AS batch, event AS last_event, ts, coalesce(fields->>'status', '') AS status, fields->>'files_declared' AS declared, fields->>'files_found' AS found, coalesce(fields->>'rows', fields->>'rows_table') AS bronze_rows, left(message, 200) AS message FROM audit.log_event WHERE pipeline = 'nfe' AND event IN ('batch_claimed', 'batch_custody', 'batch_bronze', 'batch_reconciled', 'batch_rejected', 'batch_redelivered') AND $__timeFilter(ts) ORDER BY fields->>'batch_id', ts DESC",
+          "rawSql": "SELECT DISTINCT ON (fields->>'batch_id') fields->>'batch_id' AS batch, event AS last_event, ts, coalesce(fields->>'status', '') AS status, fields->>'files_declared' AS declared, fields->>'files_found' AS found, coalesce(fields->>'rows', fields->>'rows_table') AS bronze_rows, left(message, 200) AS message FROM audit.log_event WHERE pipeline = 'nfe' AND event IN ('batch_claimed', 'batch_custody', 'batch_bronze', 'batch_silver', 'batch_reconciled', 'batch_rejected', 'batch_redelivered') AND $__timeFilter(ts) ORDER BY fields->>'batch_id', ts DESC",
           "format": "table",
           "rawQuery": true,
           "editorMode": "code"
@@ -1504,7 +1504,7 @@
     },
     {
       "type": "row",
-      "title": "3 · Storage budget (design 0002 D2: 20 GB)",
+      "title": "3 · Silver, quarantine and the ground-truth gate",
       "id": 18,
       "collapsed": false,
       "gridPos": {
@@ -1512,6 +1512,346 @@
         "w": 24,
         "x": 0,
         "y": 38
+      },
+      "panels": []
+    },
+    {
+      "type": "table",
+      "title": "Silver per batch (bronze = nota + evento + quarantine + resend)",
+      "description": "",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pg-lambda"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "pg-lambda"
+          },
+          "rawSql": "SELECT DISTINCT ON (fields->>'batch_id') fields->>'batch_id' AS batch, ts, (fields->>'rows_bronze')::int AS bronze, (fields->>'notes')::int AS notas, (fields->>'items')::int AS itens, (fields->>'events')::int AS eventos, (fields->>'quarantined')::int AS quarentena, (fields->>'resends')::int AS reenvios, (fields->>'resends_cross_batch')::int AS reenvios_outro_lote, (fields->>'seconds')::numeric AS seconds FROM audit.log_event WHERE pipeline = 'nfe' AND event = 'batch_silver' AND $__timeFilter(ts) ORDER BY fields->>'batch_id', ts DESC",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "filterable": true
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "ts"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "dateTimeAsIso"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "seconds"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      },
+      "id": 19,
+      "gridPos": {
+        "h": 7,
+        "w": 24,
+        "x": 0,
+        "y": 39
+      }
+    },
+    {
+      "type": "barchart",
+      "title": "Quarantined files by reason",
+      "description": "latest load of each batch only (a rerun replaces its quarantine); stage:reason, see silver_model.py",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pg-lambda"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "pg-lambda"
+          },
+          "rawSql": "SELECT reason, sum(rows) AS files FROM ( SELECT DISTINCT ON (batch_id, entity, file_name, reason) batch_id, reason, rows FROM audit.quarantine_summary WHERE pipeline = 'nfe' AND $__timeFilter(created_at) ORDER BY batch_id, entity, file_name, reason, created_at DESC) q GROUP BY reason ORDER BY files DESC",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "showValue": "auto",
+        "barWidth": 0.7,
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": false
+        },
+        "xTickLabelRotation": 0,
+        "groupWidth": 0.7,
+        "stacking": "none",
+        "xField": "reason"
+      },
+      "id": 20,
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 46
+      }
+    },
+    {
+      "type": "table",
+      "title": "Quarantine sample (latest)",
+      "description": "",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pg-lambda"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "pg-lambda"
+          },
+          "rawSql": "SELECT created_at, batch_id, entity, file_name, reason, left(sample, 300) AS sample FROM audit.quarantine_summary WHERE pipeline = 'nfe' AND $__timeFilter(created_at) ORDER BY created_at DESC LIMIT 200",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "filterable": true
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "created_at"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "dateTimeAsIso"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      },
+      "id": 21,
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 46
+      }
+    },
+    {
+      "type": "table",
+      "title": "Ground-truth gate (silver x truth, by hand: pipelines.nfe.gates.silver_truth)",
+      "description": "",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pg-lambda"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "pg-lambda"
+          },
+          "rawSql": "SELECT e.created_at, e.status, e.observed AS caught, e.threshold AS planted, l.fields->>'batch_id' AS batch, l.fields->'planted' AS planted_by_anomaly, jsonb_array_length(coalesce(l.fields->'false_positives', '[]'::jsonb)) AS false_positives, jsonb_array_length(coalesce(l.fields->'misses', '[]'::jsonb)) AS misses FROM audit.dq_event e LEFT JOIN audit.log_event l ON l.run_id = e.run_id AND l.event = 'gate_silver_truth' WHERE e.pipeline = 'nfe' AND e.check_name = 'nfe.gate_silver_truth' AND $__timeFilter(e.created_at) ORDER BY e.created_at DESC LIMIT 50",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "filterable": true
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "status"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "SUCCESS": {
+                        "color": "green",
+                        "index": 0
+                      },
+                      "FAILED": {
+                        "color": "red",
+                        "index": 1
+                      },
+                      "RUNNING": {
+                        "color": "blue",
+                        "index": 2
+                      },
+                      "SKIPPED": {
+                        "color": "text",
+                        "index": 3
+                      },
+                      "PASS": {
+                        "color": "green",
+                        "index": 4
+                      },
+                      "FAIL": {
+                        "color": "red",
+                        "index": 5
+                      },
+                      "OK": {
+                        "color": "green",
+                        "index": 6
+                      },
+                      "WARN": {
+                        "color": "orange",
+                        "index": 7
+                      },
+                      "BLOCK": {
+                        "color": "red",
+                        "index": 8
+                      },
+                      "success": {
+                        "color": "green",
+                        "index": 9
+                      },
+                      "failed": {
+                        "color": "red",
+                        "index": 10
+                      },
+                      "running": {
+                        "color": "blue",
+                        "index": 11
+                      },
+                      "queued": {
+                        "color": "purple",
+                        "index": 12
+                      },
+                      "skipped": {
+                        "color": "text",
+                        "index": 13
+                      },
+                      "upstream_failed": {
+                        "color": "orange",
+                        "index": 14
+                      },
+                      "up_for_retry": {
+                        "color": "yellow",
+                        "index": 15
+                      },
+                      "scheduled": {
+                        "color": "purple",
+                        "index": 16
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "created_at"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "dateTimeAsIso"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      },
+      "id": 22,
+      "gridPos": {
+        "h": 7,
+        "w": 24,
+        "x": 0,
+        "y": 54
+      }
+    },
+    {
+      "type": "row",
+      "title": "4 · Storage budget (design 0002 D2: 20 GB)",
+      "id": 23,
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 61
       },
       "panels": []
     },
@@ -1580,12 +1920,12 @@
           "sort": "desc"
         }
       },
-      "id": 19,
+      "id": 24,
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 39
+        "y": 62
       }
     },
     {
@@ -1649,24 +1989,24 @@
           "show": false
         }
       },
-      "id": 20,
+      "id": 25,
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 39
+        "y": 62
       }
     },
     {
       "type": "row",
-      "title": "4 · Trace and logs",
-      "id": 21,
+      "title": "5 · Trace and logs",
+      "id": 26,
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 47
+        "y": 70
       },
       "panels": []
     },
@@ -1691,12 +2031,12 @@
           "editorMode": "code"
         }
       ],
-      "id": 22,
+      "id": 27,
       "gridPos": {
         "h": 8,
         "w": 24,
         "x": 0,
-        "y": 48
+        "y": 71
       }
     },
     {
@@ -1727,12 +2067,12 @@
         "dedupStrategy": "none",
         "prettifyLogMessage": false
       },
-      "id": 23,
+      "id": 28,
       "gridPos": {
         "h": 8,
         "w": 24,
         "x": 0,
-        "y": 56
+        "y": 79
       }
     }
   ]

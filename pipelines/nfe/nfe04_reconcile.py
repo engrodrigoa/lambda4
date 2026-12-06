@@ -2,9 +2,11 @@
 
     python -m pipelines.nfe.nfe04_reconcile
 
-Per batch in BRONZE (milestone 1: bronze is the last layer; silver joins the chain in milestone 2), counts re-read
-from the tables, not taken from the earlier tasks' own counters:
+Per batch in SILVER, counts re-read from the tables, not taken from the earlier tasks' own counters:
     files in custody (ctrl.delivery_file, latest check, not MISSING) == rows in nfe_bronze.xml_raw == rows_bronze
+    == files in nfe_silver.arquivo == nota rows + evento rows + quarantined files + resends
+where nota / evento rows are counted in their tables (by _batch_id) and quarantined files in audit.quarantine (by
+batch_id), each equal to its outcome count in nfe_silver.arquivo.
 BLOCK `nfe.reconcile_counts` when they differ; the batches that agree are still marked RECONCILED first.
 A batch whose delivery was incomplete is RECONCILED too (its rows are what arrived) and keeps the reason in
 `last_error`: delivery_file says which files, and reports flag it as "não conferido".
@@ -29,6 +31,7 @@ from pipelines.commons.delta_stats import table_detail
 from pipelines.commons.logger import log_event
 from pipelines.commons.settings import get_settings
 from pipelines.commons.task import TaskRun, run_task
+from pipelines.nfe import silver_model as M
 from pipelines.nfe.contract import BRONZE_TABLE, PIPELINE, NfeLanding
 
 TASK_ID = "nfe04_reconcile"
@@ -59,29 +62,59 @@ def delta_bytes(spark) -> dict[str, int]:
     return out
 
 
-def bronze_counts(spark, batch_ids: list[str]) -> dict[str, int]:
+def _count_by(spark, table: str, column: str, batch_ids: list[str], *, where=None, group=None) -> dict:
     from pyspark.sql import functions as F
 
-    if not batch_ids or not spark.catalog.tableExists(BRONZE_TABLE):
+    if not batch_ids or not spark.catalog.tableExists(table):
         return {}
-    rows = (spark.table(BRONZE_TABLE).where(F.col("_batch_id").isin(batch_ids))
-            .groupBy("_batch_id").count().collect())
-    return {r["_batch_id"]: int(r["count"]) for r in rows}
+    df = spark.table(table).where(F.col(column).isin(batch_ids))
+    if where is not None:
+        df = df.where(where)
+    keys = [column] + ([group] if group else [])
+    return {tuple(r[k] for k in keys) if group else r[column]: int(r["count"])
+            for r in df.groupBy(*keys).count().collect()}
 
 
-def reconcile(task: TaskRun, ctrl: CtrlStore, counts: dict[str, int], batches: list[dict[str, Any]], *,
+def layer_counts(spark, batch_ids: list[str]) -> dict[str, dict]:
+    """Per batch: rows in bronze, nota, evento, quarantine (audit.quarantine of pipeline nfe) and outcomes in
+    nfe_silver.arquivo. All re-read from the tables."""
+    from pyspark.sql import functions as F
+
+    outcomes: dict[str, dict[str, int]] = {}
+    for (bid, outcome), n in _count_by(spark, M.ARQUIVO_TABLE, "_batch_id", batch_ids, group="outcome").items():
+        outcomes.setdefault(bid, {})[outcome] = n
+    return {
+        "bronze": _count_by(spark, BRONZE_TABLE, "_batch_id", batch_ids),
+        "nota": _count_by(spark, M.NOTA_TABLE, "_batch_id", batch_ids),
+        "evento": _count_by(spark, M.EVENTO_TABLE, "_batch_id", batch_ids),
+        "quarantine": _count_by(spark, "audit.quarantine", "batch_id", batch_ids,
+                                where=F.col("pipeline") == PIPELINE),
+        "outcomes": outcomes,
+    }
+
+
+def reconcile(task: TaskRun, ctrl: CtrlStore, counts: dict[str, dict], batches: list[dict[str, Any]], *,
               now: datetime) -> dict[str, Any]:
     ok, bad = [], []
     for b in batches:
         bid = b["batch_id"]
         files = [f for f in ctrl.delivery_files(PIPELINE, bid) if f["status"] != "MISSING"]
-        rows = counts.get(bid, 0)
+        rows = counts["bronze"].get(bid, 0)
+        out = counts["outcomes"].get(bid, {})
+        nota, evento, quarantined = (counts[k].get(bid, 0) for k in ("nota", "evento", "quarantine"))
         detail = {"batch_id": bid, "files_custody": len(files), "rows_table": rows, "rows_bronze": b["rows_bronze"],
-                  "files_declared": b["files_declared"]}
-        if len(files) == rows == (b["rows_bronze"] or 0):
+                  "files_declared": b["files_declared"], "silver_files": sum(out.values()), "nota": nota,
+                  "evento": evento, "quarantine": quarantined, "resend": out.get("resend", 0), "outcomes": out}
+        balanced = (len(files) == rows == (b["rows_bronze"] or 0) == sum(out.values())
+                    == nota + evento + quarantined + out.get("resend", 0)
+                    and out.get("nota", 0) == nota and out.get("evento", 0) == evento
+                    and out.get("quarantine", 0) == quarantined)
+        if balanced:
             ctrl.upsert_batch({**b, "status": "RECONCILED", "last_run_id": task.ctx.run_id, "updated_at": now})
             ok.append(detail)
-            log_event(task.log, "batch_reconciled", f"{bid}: custody {len(files)} = bronze {rows}"
+            log_event(task.log, "batch_reconciled",
+                      f"{bid}: custody {len(files)} = bronze {rows} = nota {nota} + evento {evento} + quarantine "
+                      f"{quarantined} + resend {out.get('resend', 0)}"
                       + (f" (delivery incomplete: {b['last_error']})" if b.get("last_error") else ""), **detail)
         else:
             bad.append(detail)
@@ -91,8 +124,8 @@ def reconcile(task: TaskRun, ctrl: CtrlStore, counts: dict[str, int], batches: l
 def run_reconcile(task: TaskRun, spark, ctrl: CtrlStore, nl: NfeLanding, *, budget_gib: float,
                   now: datetime | None = None) -> dict[str, Any]:
     now = now or datetime.now(UTC)
-    batches = ctrl.batches(PIPELINE, {"BRONZE"})
-    counts = bronze_counts(spark, [b["batch_id"] for b in batches])
+    batches = ctrl.batches(PIPELINE, {"SILVER"})
+    counts = layer_counts(spark, [b["batch_id"] for b in batches])
     result = reconcile(task, ctrl, counts, batches, now=now)
     rejected = [b["batch_id"] for b in ctrl.batches(PIPELINE, {"REJECTED"}) if b["last_run_id"] == task.ctx.run_id]
 
@@ -100,7 +133,7 @@ def run_reconcile(task: TaskRun, spark, ctrl: CtrlStore, nl: NfeLanding, *, budg
     tables = delta_bytes(spark)
     total = landing + sum(tables.values())
     budget = budget_gib * GIB
-    task.set(rows_in=sum(counts.values()))
+    task.set(rows_in=sum(counts["bronze"].values()))
     task.metric(batches_reconciled=len(result["reconciled"]), batches_failed=len(result["failed"]),
                 batches_rejected_this_run=len(rejected), landing_bytes=landing, delta_bytes=tables,
                 storage_bytes=total, storage_budget_bytes=int(budget))
@@ -118,7 +151,8 @@ def run_reconcile(task: TaskRun, spark, ctrl: CtrlStore, nl: NfeLanding, *, budg
     task.check("nfe.storage_budget", total <= BUDGET_WARN_SHARE * budget, observed=round(total / GIB, 3),
                threshold=round(BUDGET_WARN_SHARE * budget_gib, 3), message="GiB used by the NF-e project")
     task.check("nfe.reconcile_counts", not result["failed"], observed=len(result["failed"]), threshold=0,
-               message="custody files, bronze rows and the bronze task's count disagree", batches=result["failed"])
+               message="custody files, bronze rows and silver outcomes (nota + evento + quarantine + resend) "
+                       "disagree", batches=result["failed"])
     task.check("nfe.delivery_rejected", not rejected, observed=len(rejected), threshold=0,
                message="control file unreadable: batch moved to rejected/, see ctrl.delivery_batch.last_error",
                batches=rejected)

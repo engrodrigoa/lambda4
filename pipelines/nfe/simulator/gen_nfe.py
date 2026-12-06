@@ -15,7 +15,10 @@ reescrever; a formatação original foi mantida para o diff. Acréscimos, todos 
     gerador aleatório separado (as notas não mudam);
   * --truth-dir: o gabarito vai para <truth-dir>/<lote>__<sha12 do controle>.csv, fora da pasta de entrega
     (o pipeline nunca lê o gabarito);
-  * inbox padrão: $LANDING_URI/nfe/inbox/lote_<AAAAMMDDTHHMMSS> (gabarito em $LANDING_URI/nfe/truth).
+  * inbox padrão: $LANDING_URI/nfe/inbox/lote_<AAAAMMDDTHHMMSS> (gabarito em $LANDING_URI/nfe/truth);
+  * --data-anomaly-rate: anomalias de dados para a quarentena do silver (chave/DV inválido, chave do protocolo
+    divergente, cStat != 100, CNPJ do emitente inválido, mesma chave com outro conteúdo, evento sem nota), com sorteio
+    próprio (padrão 0, e o --sujo não liga: as notas e as anomalias originais não mudam).
 
 Realismo:
   * estrutura validada contra o XSD oficial (leiauteNFe_v4.00 + DFeTiposBasicos_v1.00) — opção --xsd
@@ -603,7 +606,7 @@ def escrever_atomico(destino: Path, conteudo: str) -> None:
 
 # ------------------------------------------------------------------------------ lambda4: eventos e controle v2
 CONTRATO_CONTROLE = 2
-VERSAO_GERADOR = "lambda4-1"
+VERSAO_GERADOR = "lambda4-2"
 SEMENTE_EVENTOS = 0x5EED_E7  # xor com a seed das notas: eventos têm o próprio sorteio, as notas não mudam
 
 
@@ -658,6 +661,61 @@ def sha256_arquivo(caminho: Path) -> str:
     return hashlib.sha256(caminho.read_bytes()).hexdigest()
 
 
+# lambda4, marco 2: anomalias de DADOS (destino: quarentena do silver), separadas das anomalias de negócio do original
+SEMENTE_DADOS = 0xDA7A_A0   # xor com a seed das notas: sorteio próprio, as notas não mudam
+ANOMALIAS_DADOS = ("chave_invalida", "chave_divergente_protocolo", "nao_autorizada", "cnpj_emitente_invalido",
+                   "chave_conflitante", "evento_sem_nota")
+
+
+def _dv_errado(corpo: str) -> str:
+    return str((int(dv_mod11(corpo)) + 1) % 10)
+
+
+def _outra_chave(rng: random.Random, chave: str) -> str:
+    """Chave válida da mesma emissão (mesmo emitente, série e número) com outro cNF: nunca chega no lote."""
+    while True:
+        c43 = chave[:35] + f"{rng.randint(0, 99_999_999):08d}"
+        if c43 != chave[:43]:
+            return c43 + dv_mod11(c43)
+
+
+def _trocar(xml: str, velho: str, novo: str) -> str:
+    if velho not in xml:
+        raise RuntimeError(f"anomalia de dados: trecho não encontrado no XML: {velho[:60]!r}")
+    return xml.replace(velho, novo)
+
+
+def anomalia_dados(rng: random.Random, tipo: str, xml: str, chave: str, root, dt: datetime, arquivo: Path):
+    """Aplica uma anomalia de dados à nota já serializada.
+
+    Devolve (arquivo da nota, xml da nota, chave da nota no gabarito ou None, extras); extras = arquivos a mais
+    [(caminho, conteúdo, chave, anomalia)]. Só usa `rng` (o sorteio de dados), nunca o das notas.
+    """
+    pasta, extras, rotulo = arquivo.parent, [], chave
+    if tipo == "chave_invalida":                # a chave inteira (Id, chNFe, nome) com o DV errado
+        ruim = chave[:43] + _dv_errado(chave[:43])
+        xml, arquivo, rotulo = xml.replace(chave, ruim), pasta / arquivo.name.replace(chave, ruim), ruim
+    elif tipo == "chave_divergente_protocolo":  # o protocolo autoriza outra chave
+        xml = _trocar(xml, f"<chNFe>{chave}</chNFe>", f"<chNFe>{_outra_chave(rng, chave)}</chNFe>")
+    elif tipo == "nao_autorizada":              # arquivo de uma nota denegada entregue como se valesse
+        xml = _trocar(xml, "<cStat>100</cStat><xMotivo>Autorizado o uso da NF-e</xMotivo>",
+                      "<cStat>302</cStat><xMotivo>Uso Denegado: Irregularidade fiscal do destinatario</xMotivo>")
+    elif tipo == "cnpj_emitente_invalido":      # DV do CNPJ do emitente errado
+        doc = _texto(root, "n:NFe/n:infNFe/n:emit/n:CNPJ")
+        xml = _trocar(xml, f"<emit><CNPJ>{doc}</CNPJ>", f"<emit><CNPJ>{doc[:13]}{_dv_errado(doc[:13])}</CNPJ>")
+    elif tipo == "chave_conflitante":           # a mesma chave chega de novo com outro conteúdo
+        outra = _trocar(xml, "SEM VALOR FISCAL.", "SEM VALOR FISCAL. RETIFICADA.")
+        extras.append((pasta / arquivo.name.replace(".xml", "-retificada.xml"), outra, chave, tipo))
+    elif tipo == "evento_sem_nota":             # cancelamento de uma nota que nunca chega; a nota do lote é válida
+        fantasma = _outra_chave(rng, chave)
+        ev = serializar(gerar_cancelamento(rng, root, chave, dt)).replace(chave, fantasma)
+        extras.append((pasta / f"{fantasma}_110111_01-procEventoNFe.xml", ev, fantasma, tipo))
+        rotulo = None
+    else:
+        raise ValueError(tipo)
+    return arquivo, xml, rotulo, extras
+
+
 def batch_id(lote: str, controle_bytes: bytes) -> str:
     """Identidade da entrega (ADR 0012): <lote>__<12 primeiros hex do sha256 do controle_lote.json>.
     Mesma regra de pipelines/nfe/contract.py (teste garante que as duas não divergem)."""
@@ -704,6 +762,8 @@ def main():
     ap.add_argument("--manifesto", type=Path, help="CSV com as anomalias injetadas (gabarito)")
     ap.add_argument("--cancel-rate", type=float,
                     help="fração de notas canceladas no próprio lote (procEventoNFe 110111; padrão 0, --sujo 1%%)")
+    ap.add_argument("--data-anomaly-rate", type=float, default=0.0,
+                    help="fração de notas com uma anomalia de dados (quarentena do silver; padrão 0, fora do --sujo)")
     ap.add_argument("--truth-dir", type=Path,
                     help="gabarito em <truth-dir>/<batch_id>.csv (padrão: $LANDING_URI/nfe/truth quando --inbox "
                          "não é dado)")
@@ -744,6 +804,7 @@ def main():
     manifesto = []
     escritos = 0
     rng_ev = random.Random(a.seed ^ SEMENTE_EVENTOS)   # lambda4: sorteio dos eventos, separado das notas
+    rng_dados = random.Random(a.seed ^ SEMENTE_DADOS)  # lambda4: sorteio das anomalias de dados
     lista_arquivos: list[dict] = []
     soma_vnf = D("0")
     dh_emi: list[datetime] = []
@@ -774,12 +835,28 @@ def main():
                 xml = xml[: rng.randint(200, len(xml) // 2)]           # truncado no transporte
                 manifesto.append((lote, arquivo.name, chave, "xml_corrompido"))
                 cont["corrompido"] += 1
+            cancelar = bool(a.cancel_rate and not a.sem_protocolo and not corrompido
+                            and rng_ev.random() < a.cancel_rate)
+            extras, chave_gabarito = [], chave
+            if (a.data_anomaly_rate and not a.sem_protocolo and not corrompido and not cancelar and not defeito
+                    and rng_dados.random() < a.data_anomaly_rate):
+                tipo_dados = rng_dados.choice(ANOMALIAS_DADOS)
+                arquivo, xml, rotulo, extras = anomalia_dados(rng_dados, tipo_dados, xml, chave, root, dt, arquivo)
+                if rotulo:
+                    manifesto.append((lote, arquivo.name, rotulo, tipo_dados))
+                    chave_gabarito = rotulo           # o reenvio desta nota leva a mesma chave (inválida) no gabarito
+                cont["dados"] = cont.get("dados", 0) + 1
             escrever_atomico(arquivo, xml)
             escritos += 1
             registrar(arquivo)
             soma_vnf += D(_texto(nfe, "n:infNFe/n:total/n:ICMSTot/n:vNF") or "0")
             dh_emi.append(dt)
-            if a.cancel_rate and not a.sem_protocolo and not corrompido and rng_ev.random() < a.cancel_rate:
+            for caminho, conteudo_extra, chave_extra, tipo_extra in extras:
+                escrever_atomico(caminho, conteudo_extra)
+                escritos += 1
+                registrar(caminho)
+                manifesto.append((lote, caminho.name, chave_extra, tipo_extra))
+            if cancelar:
                 ev = a.inbox / f"{chave}_110111_01-procEventoNFe.xml"
                 escrever_atomico(ev, serializar(gerar_cancelamento(rng_ev, root, chave, dt)))
                 escritos += 1
@@ -793,11 +870,12 @@ def main():
                 escrever_atomico(dup, xml)
                 escritos += 1
                 registrar(dup)
-                manifesto.append((lote, dup.name, chave, "duplicada"))
+                manifesto.append((lote, dup.name, chave_gabarito, "duplicada"))
                 cont["dup"] += 1
             cont["ok"] += 1
         print(f"lote {lote}/{a.lotes}: {cont['ok']} notas -> {a.inbox} "
-              f"(defeitos={cont['defeito']} dup={cont['dup']} corrompidos={cont['corrompido']})", flush=True)
+              f"(defeitos={cont['defeito']} dup={cont['dup']} corrompidos={cont['corrompido']}"
+              + (f" dados={cont['dados']}" if "dados" in cont else "") + ")", flush=True)
         if lote < a.lotes and a.intervalo:
             time.sleep(a.intervalo)
 

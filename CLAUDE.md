@@ -186,6 +186,17 @@ Regra de acesso: sempre usar o IP/nome Tailscale, nunca o IP da LAN.
   bronze, rejection BLOCK at the end, budget WARN); DAG `nfe_ingest` (no schedule: Spark/SeaweedFS are on demand;
   paused, the owner triggers); Spark tasks use pool `rfb_spark`. Grafana `lambda4-nfe-load` ("NF-e · Saúde da carga",
   part 1). Tests: `tests/test_nfe_ingest.py`, `tests/spark/test_nfe_bronze.py`.
+- Milestone 2 (2026-12-05, ADR 0012 amendment): `nfe03_silver` (contract `pipelines/nfe/silver_model.py`: column ->
+  XML path + type, `from_xml` schema derived from it, `try_cast`) -> `nfe_silver.nota` / `item` / `evento` (replaceWhere
+  per batch, partition `_issue_month` / `_event_month`), view `nota_status`, `nfe_silver.arquivo` (one outcome per
+  bronze file: nota | evento | quarantine | resend). Entry-rule reasons -> `audit.quarantine` with `batch_id` (new
+  nullable column, also in `audit.quarantine_summary`). Reconcile: custody = bronze = nota + evento + quarantine +
+  resend; DAG step `silver` (pool `rfb_spark`), reconcile emits asset `NFE_SILVER`. Generator `--data-anomaly-rate`
+  (own RNG, off by default, not in `--sujo`). Gate `python -m pipelines.nfe.gates.silver_truth` (by hand; only
+  `pipelines/nfe/gates/` reads `truth/` and `nfe_eval`). Pilot: 2 batches, 5,511 files, 49/49 planted data anomalies
+  caught, 0 false positives; silver ~45 s per 2,700-note batch. Tests: `tests/test_nfe_silver_contract.py`,
+  `tests/spark/test_nfe_silver.py` (the Spark `lake` fixture clears the DeltaLog cache: one 1 GiB session serves
+  the whole suite).
 
 ## Model policy (set by the owner)
 - Use **Opus 5.5** to write/generate code (precision); **Sonnet 5.5** for general discussion and planning (token economy). Prioritize Opus 5.5 when in doubt about code correctness.

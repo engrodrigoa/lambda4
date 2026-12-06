@@ -144,7 +144,7 @@ numbers (the owner's rule in the NF-e projects).
 |---|---|---|
 | **0** | designs 0002 and 0003 | accepted by the owner |
 | **1** | generator ported, landing, custody, bronze, delivery control, health board (part 1) | pilot batch: control = files = bronze rows; sizes measured against design 0002 §8.1 before the year is generated |
-| **2** | silver (nota, item, evento, status), quarantine | bronze = valid + quarantine + resends per batch; data anomalies of the manifest 100 %, no false positive |
+| **2** | silver (nota, item, evento, status), quarantine | bronze = valid + quarantine + resends per batch; data anomalies of the manifest 100 %, no false positive. **Done 2026-12-05:** 2 pilot batches (5,511 files) reconciled, 49/49 planted data anomalies caught, 0 false positives |
 | **3** | reference sync (Delta SCD2 + parity), rate seed, rule catalog, L0/L1 engine, findings, auditor gate | every planted fiscal anomaly found, no false positive; simulated new RTC version re-audits only the affected items and supersedes, never rewrites |
 | **4** | gold, conformity board | Δ in gold = independent recomputation from silver; board queries validated |
 | **5** | agent: intents, query catalog, fact pack, batch report, note dossier, guards, template report, traces, golden set | report golden set green; 0 unsourced numbers; LLM off → template report still produced |

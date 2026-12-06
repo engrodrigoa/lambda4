@@ -43,3 +43,7 @@ def lake(tmp_path, monkeypatch, spark):
     spark.sql(f"CREATE DATABASE t LOCATION '{(tmp_path / 'lake' / 't').as_uri()}'")
     yield tmp_path / "lake"
     settings.get_settings.cache_clear()
+    # one session serves the whole suite and every test makes new tables: drop the cached DeltaLogs (snapshots of
+    # tables in deleted temp folders) and cached frames, or the 1 GiB driver heap fills up after ~40 tests
+    spark.catalog.clearCache()
+    spark._jvm.org.apache.spark.sql.delta.DeltaLog.clearCache()

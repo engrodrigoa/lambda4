@@ -106,7 +106,13 @@ SEVERITY: dict[str, Severity] = {
     "nfe.bronze_hash_match": Severity.BLOCK,            # sha256 of bronze content == sha256 checked at custody
     "nfe.bronze_decode_errors": Severity.WARN,          # files that are not UTF-8 (kept with xml NULL)
     "nfe.bronze_unknown_doc_type": Severity.WARN,       # files whose root is neither nfeProc/NFe nor procEventoNFe
-    "nfe.reconcile_counts": Severity.BLOCK,             # control/custody/bronze counts re-read from the tables agree
+    "nfe.silver_rows_match_outcome": Severity.BLOCK,    # one outcome per bronze file; each silver table = its outcomes
+    "nfe.silver_key_unique": Severity.BLOCK,            # natural keys once in nota / item / evento (model-breaking)
+    "nfe.silver_quarantine": Severity.WARN,             # files refused by the entry rules (kept with the reason)
+    "nfe.silver_cross_batch_resend": Severity.WARN,     # a document already kept arrived again in another batch
+    "nfe.silver_type_errors": Severity.WARN,            # XML values that did not fit their silver type (NULL)
+    "nfe.gate_silver_truth": Severity.BLOCK,            # gate: silver x truth, recall 100 %, 0 false positives
+    "nfe.reconcile_counts": Severity.BLOCK,             # custody = bronze = silver + quarantine + resends, re-read
     "nfe.storage_budget": Severity.WARN,                # project storage above 80 % of NFE_STORAGE_BUDGET_GIB (D2)
 }
 

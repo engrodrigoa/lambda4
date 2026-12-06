@@ -82,7 +82,7 @@ prefix, created by code (`ensure_table`, idempotent), never by hand.
 | Database | Bucket path | Tables | Grain / key | Partition | Write |
 |---|---|---|---|---|---|
 | `nfe_bronze` | `s3://bronze/nfe/` | `xml_raw` | one row per file in custody: `_batch_id`, `file_name`, `_file_sha256`, `bytes`, `doc_type` (`nfe` \| `evento` \| `unknown`), `xml` (text, NULL when not UTF-8), `decode_error`, `_run_id`, `_ingested_at` | `_claim_month` (int YYYYMM) | per batch: `replaceWhere _claim_month = M AND _batch_id = B` (rerun replaces, never duplicates) |
-| `nfe_silver` | `s3://silver/nfe/` | `nota` | `chNFe` (text, 44 chars) | `_issue_month` (from `dhEmi`, local date as stated in its offset) | insert-only MERGE on the key; the same key with another `_file_sha256` → quarantine |
+| `nfe_silver` | `s3://silver/nfe/` | `nota` | `chNFe` (text, 44 chars) | `_issue_month` (from `dhEmi`, local date as stated in its offset) | insert-only MERGE on the key; the same key with another `_file_sha256` → quarantine (as built: `replaceWhere` per batch, see the amendment) |
 | | | `item` | (`chNFe`, `nItem`); IBS/CBS group as typed columns | `_issue_month` | same as `nota`, in the same task |
 | | | `evento` | (`chNFe`, `tpEvento`, `nSeqEvento`) | `_event_month` | insert-only MERGE |
 | | | `nota_status` (view) | `chNFe` → authorized \| cancelled, from `nota` + `evento` | — | — |
@@ -191,7 +191,10 @@ of every table.
 ```
 pipelines/nfe/
   simulator/gen_nfe.py        ported from databricks-nfe-lakehouse (formatting kept, diffable) + control v2, events
-  contract.py                 XML schema contract (from_xml schemas), table columns, DV check
+  contract.py                 delivery contract: batch identity, control file, landing paths, bronze columns, DV
+  silver_model.py             silver contract: XML path -> typed column specs, from_xml schemas derived from them,
+                              entry-rule reasons (amendment 2026-12-05)
+  gates/silver_truth.py       ground-truth gate of the silver (the only package that reads truth/ and nfe_eval)
   nfe00_preflight.py          disks, budget, inbox scan
   nfe01_claim.py              claim + custody + delivery control
   nfe02_bronze.py             custody → nfe_bronze.xml_raw
@@ -230,3 +233,37 @@ The NF-e check codes go into the single severity registry `pipelines/commons/dq.
   point here.
 * Milestone 1 measures the real sizes per table on a pilot batch (`audit.delta_table_stats`) against design 0002
   §8.1 before the synthetic year is generated. If they differ by more than 30 %, the sizing in §8.1 is redone first.
+
+## Amendment (2026-12-05, milestone 2: silver as built)
+
+The silver kept every rule above (notes never updated, first arrival wins, other content → quarantine, partition by
+issue month, ground truth isolated). What the implementation fixed or changed, with the reason:
+
+* **Write per batch with `replaceWhere _batch_id = B`, not an insert-only MERGE.** A rerun of a batch (after a
+  contract fix, say) must replace that batch's rows, which a MERGE that only inserts cannot do. Identity is decided
+  before the write, against the rows kept by the *other* batches only, so a rerun never meets itself. What the MERGE
+  guaranteed is checked after the write, read back from the tables: no natural key twice (BLOCK
+  `nfe.silver_key_unique`). One writer at a time is already given by `max_active_runs=1` and the `rfb_spark` pool.
+* **New table `nfe_silver.arquivo`** (partition `_claim_month`): one row per bronze file with its `outcome`
+  (`nota` | `evento` | `quarantine` | `resend`), `reason`, `chave_acesso` and `resend_of_batch`. Without it a dropped
+  resend leaves no trace and "bronze = valid + quarantine + resends" cannot be re-counted. The reconcile and the gate
+  read it.
+* **Identity inside one batch:** identical copies keep the shortest file name (a source renames a resend by adding a
+  suffix), then the first alphabetically; *different* contents under one key inside the batch are all quarantined
+  (`chave_conflitante`), because nothing says which one is authentic. Events follow the same rule on
+  (key, `tpEvento`, `nSeqEvento`) and also need their note in silver (`evento_sem_nota`).
+* **Column names** follow the owner's `databricks-nfe-lakehouse` contract (`chave_acesso`, `n_item`, `cclasstrib`,
+  `p_red_aliq_cbs`...), so both projects stay comparable; the keys in the table of §2 (`chNFe`, `nItem`) are those
+  columns. Items carry a few note columns (`dh_emissao`, `emit_cnpj`, `emit_uf`, `dest_uf`, `tp_nf`, `fin_nfe`,
+  `chave_referenciada`) so the rules of milestone 3 read one table. Payments and duplicates are not modelled (no
+  rule reads them).
+* **Parse contract in `pipelines/nfe/silver_model.py`**: each column names its XML path and type; the `from_xml`
+  schema is derived from those paths (every leaf as text), and typing uses `try_cast` with a count of values that did
+  not fit (WARN `nfe.silver_type_errors`) instead of failing the job under ANSI mode. No intermediate table with the
+  whole parsed struct (as the reference project's `nfe_doc`): the XML is already in bronze, and a second copy would
+  spend the budget (D2).
+* **Quarantine:** entities `nota`, `evento`, `file` (not UTF-8, unknown root); `raw_record` keeps the first 2,000
+  characters, the whole file stays in bronze and custody. `audit.quarantine_summary` (Postgres) gained a nullable
+  `batch_id` too.
+* **`nfe_eval.silver_gate`**: one row per batch × anomaly × gate run (planted, caught, false positives), next to
+  `nfe_eval.manifest`.

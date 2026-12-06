@@ -164,6 +164,8 @@ CREATE TABLE IF NOT EXISTS audit.quarantine_summary (
     sample      text                -- a few raw lines, for eyeballing in Grafana
 );
 CREATE INDEX IF NOT EXISTS quarantine_run_idx ON audit.quarantine_summary (run_id);
+-- delivery batch (NF-e, ADR 0012): a rerun of one batch replaces only that batch's quarantine rows
+ALTER TABLE audit.quarantine_summary ADD COLUMN IF NOT EXISTS batch_id text;
 
 -- ---------------------------------------------------------------- views for Grafana tables
 CREATE OR REPLACE VIEW audit.v_last_runs AS
