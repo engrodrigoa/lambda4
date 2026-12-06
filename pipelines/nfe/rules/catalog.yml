@@ -17,12 +17,13 @@
 #   basis     where `since` comes from. The owner set 2026-01-01 (2026-12-06, ADR 0014 §5): the v1.52 cronograma row
 #             v1.01 puts the validation rules in production in 01/2026, and the run from 2025-10 to 2025-12 was a
 #             pilot (smoke) phase without legal value for the new taxes, so no gap is counted before 2026.
-# anomaly: label the generator writes in the ground truth for this rule (planted = exists today; planned = milestone 3).
+# anomaly: label the generator writes in the ground truth for this rule, on the item it was planted on (planted =
+#   gen_nfe.py --fiscal-anomaly-rate plants it; planned = not plantable yet, with the reason in `note`).
 # requires: silver columns (nfe_silver.item / nota) without which the rule does not judge the item (coverage, not a
 #   finding: design 0003 §5).
 
 catalog: nfe-auditor-rules
-rule_set_version: 0.2.0
+rule_set_version: 0.3.0
 status: draft
 nt:
   document: NT 2025.002 RTC (NF-e/NFC-e, IBS, CBS, IS)
@@ -63,7 +64,7 @@ rules:
     grounds: [rtc:CLASSIFICACAO_TRIBUTARIA]
     nt_refs:
       - {rule: UB14-10, relation: same, read_in: "1.52", since: 2026-01-01, basis: "owner 2026-12-06: v1.52 cronograma row v1.01"}
-    anomaly: {label: cclasstrib_inexistente, state: planned}
+    anomaly: {label: cclasstrib_inexistente, state: planted}
     interpretation: to_validate
 
   - id: A02
@@ -83,7 +84,7 @@ rules:
     notes: >-
       The authorizer judges with the table it holds at authorization; a later table version that closes or opens a
       validity window is caught only here (re-audit, P7).
-    anomaly: {label: cclasstrib_fora_vigencia, state: planned}
+    anomaly: {label: cclasstrib_fora_vigencia, state: planted}
     interpretation: to_validate
 
   - id: A03
@@ -117,7 +118,7 @@ rules:
     grounds: [rtc:TIPO_DFE_CLASSIFICACAO]
     nt_refs:
       - {rule: UB14-25, relation: same, read_in: "1.52", since: 2026-01-01, basis: "owner 2026-12-06: v1.52 cronograma row v1.01"}
-    anomaly: {label: cclasstrib_nao_nfe, state: planned}
+    anomaly: {label: cclasstrib_nao_nfe, state: planted}
     interpretation: to_validate
 
   - id: A05
@@ -149,7 +150,7 @@ rules:
       - {rule: UB64-20, relation: same, read_in: "1.52", since: 2026-01-01, basis: "owner 2026-12-06: v1.52 cronograma row v1.01; text changed in v1.34"}
       - {rule: UB68-10, relation: same, read_in: "1.52", since: 2026-01-01, basis: "owner 2026-12-06: v1.52 cronograma row v1.01"}
       - {rule: UB68-11, relation: same, read_in: "1.52", since: 2026-01-01, basis: "owner 2026-12-06: v1.52 cronograma row v1.01"}
-    anomaly: {label: grupo_cst_incoerente, state: planned}
+    anomaly: {label: grupo_cst_incoerente, state: planted}
     interpretation: to_validate
 
   - id: B01
@@ -169,7 +170,7 @@ rules:
     grounds: [rtc:NCM_APLICAVEL, rtc:EXCECAO_NCM_APLICAVEL, lc214:annexes]
     nt_refs: []
     notes: the authorizer does not cross NCM with cClassTrib (only the ZFM/ALC NCM list of UB66a-20 and UB56-10).
-    anomaly: {label: ncm_fora_lista, state: planned}
+    anomaly: {label: ncm_fora_lista, state: planted}
     interpretation: to_validate
 
   - id: B02
@@ -186,7 +187,7 @@ rules:
     delta_rule: Δ = tax at the full rate − declared tax
     grounds: [rtc:ANEXO, lc214:annexes]
     nt_refs: []
-    anomaly: {label: anexo_fora_vigencia, state: planned}
+    anomaly: {label: anexo_fora_vigencia, state: planned, note: "not plantable on RTC 1.7.3: no annex item has an end of validity; tested on a synthetic reference"}
     interpretation: to_validate
 
   - id: C01
@@ -206,7 +207,7 @@ rules:
       - {rule: UB27-10, relation: same, read_in: "1.52", since: 2026-01-01, basis: "owner 2026-12-06: v1.52 cronograma row v1.01"}
       - {rule: UB46-10, relation: same, read_in: "1.52", since: 2026-01-01, basis: "owner 2026-12-06: v1.52 cronograma row v1.01"}
       - {rule: UB65-10, relation: same, read_in: "1.52", since: 2026-01-01, basis: "owner 2026-12-06: v1.52 cronograma row v1.01"}
-    anomaly: {label: reducao_divergente, state: planned}
+    anomaly: {label: reducao_divergente, state: planted}
     interpretation: to_validate
 
   - id: C02
@@ -229,7 +230,7 @@ rules:
       - {rule: UB37-10, relation: same, read_in: "1.52", since: 2026-01-01, basis: "owner 2026-12-06: v1.52 cronograma row v1.01"}
       - {rule: UB56-10, relation: same, read_in: "1.52", since: 2026-01-01, basis: "owner 2026-12-06: v1.52 cronograma row v1.01"}
     notes: the ZFM/ALC zero-rate exception of UB56-10 is out of scope (no ZFM issuer in the generator).
-    anomaly: {label: aliquota_divergente, state: planned}
+    anomaly: {label: aliquota_divergente, state: planted}
     interpretation: to_validate
 
   - id: C03
@@ -251,7 +252,7 @@ rules:
       - {rule: UB28-10, relation: same, read_in: "1.52", since: 2026-01-01, basis: "owner 2026-12-06: v1.52 cronograma row v1.01"}
       - {rule: UB47-10, relation: same, read_in: "1.52", since: 2026-01-01, basis: "owner 2026-12-06: v1.52 cronograma row v1.01"}
       - {rule: UB66-10, relation: same, read_in: "1.52", since: 2026-01-01, basis: "owner 2026-12-06: v1.52 cronograma row v1.01"}
-    anomaly: {label: aliquota_efetiva_divergente, state: planned}
+    anomaly: {label: aliquota_efetiva_divergente, state: planted}
     interpretation: to_validate
 
   - id: D01
@@ -276,7 +277,7 @@ rules:
       The authorizer never enforced this composition, so the auditor is the only check. The owner chose the UB16-10
       formula as the composition to audit for now (2026-12-06, ADR 0014 §5); a later CGIBS/RFB orientation replaces
       it through a new rule version. The rule stays to_validate: the choice of formula is not a validation.
-    anomaly: {label: vbc_composicao_divergente, state: planned}
+    anomaly: {label: vbc_composicao_divergente, state: planted}
     interpretation: to_validate
 
   - id: D02
@@ -296,7 +297,7 @@ rules:
       - {rule: UB35-10, relation: same, read_in: "1.52", since: 2026-01-01, basis: "owner 2026-12-06: v1.52 cronograma row v1.01"}
       - {rule: UB54-10, relation: same, read_in: "1.52", since: 2026-01-01, basis: "owner 2026-12-06: v1.52 cronograma row v1.01"}
       - {rule: UB67-10, relation: same, read_in: "1.52", since: 2026-01-01, basis: "owner 2026-12-06: v1.52 cronograma row v1.01"}
-    anomaly: {label: valor_tributo_divergente, state: planned}
+    anomaly: {label: valor_tributo_divergente, state: planted}
     interpretation: to_validate
 
   - id: D03
@@ -314,7 +315,7 @@ rules:
     grounds: [nt:UB54a-10]
     nt_refs:
       - {rule: UB54a-10, relation: same, read_in: "1.52", since: 2026-01-01, basis: "owner 2026-12-06: v1.52 cronograma row v1.01 (all rules not marked future)"}
-    anomaly: {label: vibs_soma_divergente, state: planned}
+    anomaly: {label: vibs_soma_divergente, state: planted}
     interpretation: to_validate
 
   - id: E01
@@ -377,7 +378,7 @@ rules:
       2026-12-06); other groups come later as new seed entries, each a new rule_set_version. No Δ: the rule says the
       classification is not allowed for the operation, not which one is; the expected tax comes from the auditor's
       review.
-    anomaly: {label: cfop_cst_incoerente, state: planned}
+    anomaly: {label: cfop_cst_incoerente, state: planted}
     interpretation: to_validate
 
   - id: F02
@@ -399,7 +400,7 @@ rules:
     notes: >-
       Only returns whose original note is in silver are judged (the rest is coverage). The original note is read in
       its current silver state, never across a supersede.
-    anomaly: {label: devolucao_divergente, state: planned}
+    anomaly: {label: devolucao_divergente, state: planted}
     interpretation: to_validate
 
   - id: S01

@@ -75,7 +75,8 @@ def test_first_version_mirrors_every_table_and_the_rate_seed(env):
     assert rates == {("cbs", 0.9, "lc214:art.346"), ("ibs_uf", 0.1, "lc214:art.343"),
                      ("ibs_mun", 0.0, "lc214:art.343")}
     rs = spark.table(R.RULE_SET_TABLE).collect()
-    assert [(r["rule_set_version"], r["promoted"], r["rules"]) for r in rs] == [("0.2.0", False, 18)]
+    version = R.load_rule_set()["catalog"]["rule_set_version"]
+    assert [(r["rule_set_version"], r["promoted"], r["rules"]) for r in rs] == [(version, False, 18)]
     assert spark.table(R.RULE_CATALOG_TABLE).count() == 18
     assert spark.table(R.CFOP_SEED_TABLE).first()["allowed_on_dfe"] == "Duimp"
 

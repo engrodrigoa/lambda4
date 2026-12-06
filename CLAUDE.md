@@ -217,6 +217,14 @@ Regra de acesso: sempre usar o IP/nome Tailscale, nunca o IP da LAN.
   `cfop_cst_seed`. F01 = import CFOP 3xxx must use a cClassTrib allowed on the Duimp. Asset `RTC_REF` emitted by
   rtc_ref `load_reference`. Catalog has 18 rules. Tests: `tests/test_nfe_reference.py`,
   `tests/spark/test_nfe_reference.py`.
+- Milestone 3b (2026-12-06, ADR 0012/0013 amendments): `gen_nfe.py` (version lambda4-3) `--fiscal-anomaly-rate` plants
+  16 labels in rotation (one per L0/L1 rule except B02, not plantable on RTC 1.7.3) on the first fitting item, truth
+  column `item`; `--import-rate` (CFOP 3102, DI, II, series 890) and `--return-rate` (return of a clean batch note,
+  mirrored items, series 891); each option has its own RNG, other notes byte-identical (tested). Silver adds item
+  `v_ii`, `v_frete`/`v_seg`/`v_desc`/`v_outro`, `v_fcp`, `v_icms_uf_dest`, `v_fcp_uf_dest`, `n_di`, `id_dest`,
+  `modelo`; note `v_ii`, `v_fcp`, `dest_id_estrangeiro`, `dest_cod_pais` (write with `mergeSchema`). Rule set 0.3.0.
+  3c must skip classification-dependent rules when A01-A03 fail (A03 defect also breaks B01/C01). Tests:
+  `tests/test_nfe_generator_fiscal.py`.
 
 ## Model policy (set by the owner)
 - Use **Opus 5.5** to write/generate code (precision); **Sonnet 5.5** for general discussion and planning (token economy). Prioritize Opus 5.5 when in doubt about code correctness.

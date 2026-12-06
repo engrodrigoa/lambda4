@@ -293,3 +293,16 @@ without changing the §3 columns:
   `nfe.ref_source_counts`).
 * The task is `pipelines/nfe/nfe05_ref_sync.py`. It joins the `nfe_audit` DAG in milestone 3c; until then it runs by
   hand. The rtc_ref DAG emits the new asset `RTC_REF` from `load_reference`, only when a version was loaded.
+
+## Amendment (2026-12-06, milestone 3b: silver contract additions)
+
+* **New item columns** for the IBS/CBS base composition (rule D01, UB16-10) and the imports:
+  * base terms: `v_frete`, `v_seg`, `v_desc`, `v_outro`, `v_ii` (`imposto.II.vII`), `v_fcp`, `v_icms_uf_dest`,
+    `v_fcp_uf_dest`;
+  * the import declaration: `n_di` (first DI of the item; `prod.DI` is parsed as an array);
+  * items also carry `id_dest` and `modelo` from the note.
+* **New note columns:** `v_ii`, `v_fcp`, `dest_id_estrangeiro`, `dest_cod_pais`.
+* **Additive contract changes use `mergeSchema` on the per-batch write.**
+  * Batches loaded before keep NULL in the new columns until they are reloaded.
+  * The engine treats a NULL term of the base as zero. That is exact for the 2026-09 pilot batches, which have no
+    import, freight or DIFAL value.

@@ -10,6 +10,7 @@ import yaml
 from pipelines.nfe import reference as R
 
 NOW = dt.datetime(2026, 12, 6, 12, 0, tzinfo=dt.UTC)
+VERSION = R.load_rule_set()["catalog"]["rule_set_version"]
 COLS = ["pere_id", "pere_cltr_id", "pere_valor", "pere_fim_vigencia"]
 
 
@@ -104,12 +105,12 @@ def test_cfop_seed_starts_with_imports_only():
     pat = re.compile(rows[0]["cfop_pattern"])
     assert all(pat.match(c) for c in ("3101", "3102", "3949")) and not any(pat.match(c) for c in ("1102", "5102",
                                                                                                     "6102", "31020"))
-    assert rows[0]["allowed_on_dfe"] == "Duimp" and rows[0]["tp_nf"] == "0" and rows[0]["rule_set_version"] == "0.2.0"
+    assert rows[0]["allowed_on_dfe"] == "Duimp" and rows[0]["tp_nf"] == "0" and rows[0]["rule_set_version"] == VERSION
 
 
 def test_catalog_rows_carry_the_set_version_and_sha():
     rows = R.catalog_rows(R.load_rule_set(), "abc", "r", NOW)
-    assert len(rows) == 18 and {r["rule_set_version"] for r in rows} == {"0.2.0"}
+    assert len(rows) == 18 and {r["rule_set_version"] for r in rows} == {VERSION}
     f01 = next(r for r in rows if r["rule_id"] == "F01")
     assert f01["has_delta"] is False and "Duimp" in f01["check_text"] and f01["rule_set_sha"] == "abc"
 

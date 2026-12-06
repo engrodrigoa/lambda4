@@ -6,7 +6,8 @@ Milestone 1: custody and bronze. Milestone 2: silver (`nota`, `item`, `evento`, 
 `NFE_SILVER`, emitted by reconcile when every batch of the run balanced (it will start `nfe_audit`, milestone 3).
 
 **Source:** the simulator writes delivery batches into `<LANDING_URI>/nfe/inbox/<lote>/`:
-`python pipelines/nfe/simulator/gen_nfe.py --n 2700 --sujo --data-anomaly-rate 0.01` (ground truth goes to
+`python pipelines/nfe/simulator/gen_nfe.py --n 2700 --sujo --data-anomaly-rate 0.01 --fiscal-anomaly-rate 0.03
+--import-rate 0.02 --return-rate 0.02` (ground truth goes to
 `nfe/truth/`, never read here; `python -m pipelines.nfe.gates.silver_truth` compares it with the silver).
 
 **No schedule yet**, created **paused**: SeaweedFS and Spark are on-demand services, so a schedule would fail

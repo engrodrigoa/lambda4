@@ -147,3 +147,28 @@ def test_a_quarantined_note_is_never_in_silver(env, spark):
     kept_files = {r["file_name"] for r in spark.table(M.NOTA_TABLE).select("file_name").collect()}
     kept_files |= {r["file_name"] for r in spark.table(M.EVENTO_TABLE).select("file_name").collect()}
     assert not refused & kept_files
+
+
+def test_imports_returns_and_fiscal_anomalies_reach_silver_as_notes(env, spark):
+    """Milestone 3b: fiscal anomalies are findings, never entry rules (all reach silver as notes); import notes
+    bring vII, the DI and the foreign supplier; returns point at a note of the same batch."""
+    nl, ctrl, quarantine = env
+    generate(nl.inbox / "lote_001", "--fiscal-anomaly-rate", "0.3", "--import-rate", "0.3", "--return-rate", "0.3",
+             n=60, truth=nl.truth)
+    _load(spark, nl, ctrl, quarantine)
+    [b] = ctrl.batches(PIPELINE)
+    out = _outcomes(spark, b["batch_id"])
+    assert {o[0] for o in out.values()} == {"nota"}                    # no fiscal anomaly is quarantined
+    assert _run(lambda t: run_gate(t, spark, nl)) == EXIT_OK            # silver x truth with the new labels
+
+    item = spark.table(M.ITEM_TABLE)
+    imp = item.where("cfop = '3102'")
+    assert imp.count() > 0 and imp.where("v_ii IS NULL OR n_di IS NULL OR id_dest <> '3'").count() == 0
+    assert item.where("cfop <> '3102'").where("v_ii IS NOT NULL").count() == 0
+    nota = spark.table(M.NOTA_TABLE)
+    assert nota.where("id_dest = '3'").where("dest_id_estrangeiro IS NULL OR dest_cod_pais IS NULL "
+                                             "OR v_ii IS NULL").count() == 0   # 0 % II is a valid rate
+    ret = nota.where("serie = 891")
+    assert ret.count() > 0
+    originals = nota.selectExpr("chave_acesso AS chave_referenciada")
+    assert ret.join(originals, "chave_referenciada", "left_anti").count() == 0       # every original is in silver
