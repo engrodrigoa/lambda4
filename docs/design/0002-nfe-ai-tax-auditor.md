@@ -42,7 +42,7 @@ table (`ctrl.rtc_carga`, release 1.7.3, migration V0074, loaded 2026-11-28):
 
 The calendar matters. In 2026 the IBS/CBS amounts are informational: the test rates (CBS 0.9 %, IBS 0.1 %) are
 offset against PIS/Cofins (LC 214, arts. 343–348), and Ato Conjunto RFB/CGIBS 1/2025 waives the penalties of the new
-ancillary obligations for a period. NT 2025.002 was revised many times during 2026 (v1.3x to v1.52 by October), and
+ancillary obligations for a period. NT 2025.002 was revised many times during 2026 (v1.3x to v1.52 by October, v1.60 on 2026-12-04), and
 several of its rejection rules were postponed. From 2027 the CBS is collected for real and PIS/Cofins end; the IBS
 grows from 2029 to 2033 while ICMS and ISS are phased out.
 
@@ -199,6 +199,19 @@ Rules are versioned data (a seed with id, version, grade, the document that grou
 An open point to settle with the NT: rules the authorizer already rejects in production must be flagged as such
 (they should never appear in authorized notes; if they do, that is a finding about the authorizer, not the issuer).
 
+**Settled (2026-12-06):**
+* The rule list now lives in `pipelines/nfe/rules/catalog.yml`. Its format, versioning and NT mapping are
+  [ADR 0014](../adr/0014-nfe-rule-catalog-and-rate-seed.md); the findings model is
+  [ADR 0013](../adr/0013-nfe-fiscal-findings-model.md).
+* The mapping to NT 2025.002 (v1.52) shows the authorizer rejects 10 of the 17 L0/L1 rules (A01, A03–A05, C01–C03,
+  D02, E01, E02) and part of A02. A finding on those is flagged `authorizer_gap`.
+* B01, B02, D01 (the base composition, never enforced by the NT), F01, F02 and S01 have no NT counterpart.
+* Owner's answers (2026-12-06):
+  * the authorizer has enforced the rules since 2026-01-01, and 2025 was a pilot;
+  * D01 audits the UB16-10 formula for now;
+  * the F01 seed starts with the import CFOPs (3xxx) only, so the generator gains import notes (ADR 0014 §7).
+* E01 is split: E01 for the amount totals, E02 (minor) for the base total, which v1.60 makes optional.
+
 ---
 
 ## 5. End to end
@@ -321,8 +334,8 @@ golden cases, gates), so only what the agent must *cite* goes there.
 |---|---|---|---|
 | **LC 214/2025** (compiled text, includes LC 227 and LC 235 amendments) | material rules, reductions, annexes, transition rates | RAG corpus (exists) | essential |
 | **RTC table** (Receita/CGIBS calculator, `calculadora-rtc-regime-regular`) | codes, CST, reductions, NCM/annex, DF-e, formulas, validity | data (exists) | essential |
-| **NT 2025.002 RTC** (Portal NF-e) | field layout and validation rules of the IBS/CBS groups | data contract: field map + rule seed (which rules the authorizer already rejects) | essential |
-| **Rate reference per period** | reference rates by period and tax | data seed, each row citing its provision | essential (not in our RTC export; check whether the calculator repo has it before writing a seed) |
+| **NT 2025.002 RTC** (Portal NF-e) | field layout and validation rules of the IBS/CBS groups | data contract: field map + rule seed (which rules the authorizer already rejects); v1.52 and v1.60 landed with sha256, rule index in `pipelines/nfe/rules/` (ADR 0014) | essential |
+| **Rate reference per period** | reference rates by period and tax | data seed, each row citing its provision | essential: the RTC database has it (`ALIQUOTA_REFERENCIA`, 2026 only), mirrored into `nfe_ref.rate_seed` (ADR 0014 §6) |
 | **LC 227/2026** (CGIBS, IBS administration, administrative process) | who audits the IBS and how; amendments to LC 214 | pitch and design input; RAG only if the agent must cite procedure | useful |
 | **Ato Conjunto RFB/CGIBS 1/2025** | 2026 informational, penalty waiver | design input (sets the 2026 posture: guidance); small RAG add-on later | useful |
 | **IBS/CBS regulation (common part)**, when published | operational rules; also starts the penalty clock of the Ato Conjunto | watch item; corpus candidate | future |
@@ -447,8 +460,11 @@ milestones and the ADRs they require: [design 0003](0003-nfe-auditor-swimlanes.m
 * Comitê Gestor / LC 227/2026: <https://www12.senado.leg.br/noticias/materias/2026/01/14/reforma-tributaria-lei-cria-comite-gestor-do-ibs-e-define-regras-do-imposto>,
   <https://www2.camara.leg.br/legin/fed/leicom/2026/leicomplementar-227-13-janeiro-2026-798657-publicacaooriginal-177770-pl.html>
 * LC 214/2025 (compiled): <https://www.planalto.gov.br/ccivil_03/leis/lcp/Lcp214compilado.htm>
-* NT 2025.002 history and postponed rules: <https://www.reformatributaria.com/wp-content/uploads/2026/10/NT_2025.002_v1.52_RTC_NF-e_IBS_CBS_IS.pdf>,
-  <https://www.portaltributario.com.br/noticias/rejeicao-notas-fiscais-reforma-tributaria-janeiro-2026.htm>
+* NT 2025.002 (official list of technical notes, every version):
+  <https://www.nfe.fazenda.gov.br/portal/listaConteudo.aspx?tipoConteudo=04BIflQt1aY=>. The versions used are landed
+  with their sha256 under `<LANDING_URI>/nfe/ref/nt-2025.002/` (ADR 0014 §1). The v1.52 mirror used before
+  (reformatributaria.com) is byte-identical to the official file.
+  Postponed rules: <https://www.portaltributario.com.br/noticias/rejeicao-notas-fiscais-reforma-tributaria-janeiro-2026.htm>
 * Ato Conjunto RFB/CGIBS 1/2025: <https://www.cgibs.gov.br/upload/arquivos/202609/09104120-ato-conjunto-rfb-cgibs-n-1-de-22-de-dezembro-de-2025.pdf>,
   <https://www.machadomeyer.com.br/pt/inteligencia-juridica/publicacoes-ij/tributario-ij/rfb-e-cg-ibs-divulgam-novas-diretrizes-sobre-o-registro-dos-campos-do-ibs-e-da-cbs-nos-documentos-fiscais-em-2026>
 * LC 225/2026: <https://legis.senado.leg.br/norma/41964432>

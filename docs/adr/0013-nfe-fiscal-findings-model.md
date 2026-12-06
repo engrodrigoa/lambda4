@@ -1,0 +1,189 @@
+# ADR 0013 — NF-e fiscal findings: grain, grades, Δ, append-only with supersede, re-audit scope
+
+**Status:** proposed (2026-12-06). Project 4 (AI tax-auditor), required before milestone 3 of
+[design 0003](../design/0003-nfe-auditor-swimlanes.md). The rules that produce the findings are
+[ADR 0014](0014-nfe-rule-catalog-and-rate-seed.md); the tables live where [ADR 0012](0012-nfe-lakehouse-layout.md) §2
+put them (`nfe_findings`, `s3://gold/nfe_findings/`).
+
+## Context
+
+Milestone 3 turns silver items into fiscal findings. Design 0002 fixed the principles and the entity, and left open
+how they are stored:
+
+* **The entity:** a finding is "item × rule × reference version", with a grade, a Δ per tax, the evidence and
+  `superseded_by` (design 0002 §5.2).
+* **P3, judge on the date of the fact:** the reference is the one in force on `dhEmi`.
+* **P4, reproducible:** every finding carries its rule version, `rtc_sha` and `law_version`.
+* **P7, re-audit, never rewrite:** a new reference version supersedes findings, and the old verdict stays.
+* **Grades are not pipeline severity:** findings are graded *critical* / *major* / *minor* / *review*, and a thousand
+  critical findings are a healthy run (design 0002 §2.4).
+* **Volume:** about 2.9 M items per synthetic year, each judged by 17 deterministic rules, so 50 M item × rule
+  evaluations per year (design 0002 §8.1).
+
+Two facts found while writing ADR 0014 shape the model:
+
+* **The authorizer already rejects most of the form rules.** NT 2025.002 rejects, at authorization, the same checks
+  as 10 of the 17 L0/L1 rules, and part of an eleventh (cClassTrib × CST, rates, reductions, effective rate, amounts, totals). It has done so
+  in production since 2026-01-01 (owner, 2026-12-06; the 2025 run was a pilot without legal value, ADR 0014 §5). An authorized note that breaks one of them is
+  not an issuer's mistake the authorizer let through by design: it is a gap in the authorizer (a table version lag,
+  a contingency, a rule bug). Design 0002 §4 already said it must be told apart.
+* **What the authorizer does not check is where the auditor earns its place:**
+  * the NCM × cClassTrib list (B01);
+  * annex validity on `dhEmi` and later table versions (A02, B02);
+  * the base composition (D01): UB16-10 was never enforced ("implementação futura") and is gone from v1.60;
+  * CFOP × CST and returns (F01, F02);
+  * semantics (S01).
+
+## Decision
+
+### 1. Grain and tables
+
+| Table | Grain | Key | Partition | Write |
+|---|---|---|---|---|
+| `finding` | one failed rule on one item (or on one note, for note-level rules) under one set of versions | `finding_id` | `_issue_month` | insert-only MERGE on `finding_id`; supersede columns set in the same MERGE (§4) |
+| `rule_coverage` | audit run × rule × issue month | (`audit_run_id`, `rule_id`, `_issue_month`) | none (small) | `replaceWhere audit_run_id = R` |
+| `audit_batch` | one scope × one run (design 0002 §5.2) | (`scope_id`, `audit_run_id`) | none | append |
+
+* **Passes are not stored per item.** Storing them would mean 50 M rows a year to say "nothing wrong".
+  `rule_coverage` holds the counts instead: items in scope, evaluated, not judged and failed. With those counts,
+  lane 2 checks "items in scope = items evaluated" and lane 3 shows coverage.
+* **`finding_id` is deterministic:** `sha256(chave_acesso | n_item | rule_id | rule_version | rule_set_version |
+  rtc_sha | content)`, where `content` is the declared and expected values.
+  * A rerun of the same scope with the same versions produces the same ids, so the MERGE inserts nothing. The audit
+    is idempotent without any delete.
+* **Note-level rules (E01, E02)** write `n_item = NULL`.
+
+### 2. Columns of `finding`
+
+| Group | Columns |
+|---|---|
+| Identity | `finding_id`, `chave_acesso`, `n_item`, `_issue_month`, `dh_emissao`, `emit_cnpj`, `emit_uf`, `dest_uf`, `cclasstrib`, `cst_ibscbs`, `ncm` |
+| Rule | `rule_id`, `rule_version`, `rule_set_version`, `level` (L0/L1), `family`, `grade`, `interpretation` (snapshot of `to_validate` / `validated` at evaluation) |
+| Authorizer | `nt_rule` (the NT rule with relation `same`, if any), `authorizer_gap` (boolean, §3) |
+| Evidence | `declared` and `expected` (`map<string,string>`: field → value as text, exactly as compared); `evidence` (JSON text: the reference rows used, with their business key and `_valid_from_seq`, the rate row, the NCM prefix matched) |
+| Δ | `delta_cbs`, `delta_ibs_uf`, `delta_ibs_mun`, `delta_total` (`decimal(15,2)`, signed, §5; NULL when the rule has no Δ) |
+| Versions (P4) | `rtc_sha`, `rtc_seq`, `law_version` (when the rule cites a provision), `nt_version` (the NT version the rule mapping was read in) |
+| Lineage | `_batch_id`, `_file_sha256` (of the silver row judged), `audit_run_id`, `scope_id`, `found_at` |
+| Supersede (P7) | `superseded_by` (`finding_id` or NULL), `superseded_at`, `supersede_reason` (`rtc_version` \| `rule_version` \| `silver_reload`), `content_changed` (boolean) |
+
+**A finding is current when `superseded_at IS NULL`.**
+* **Cleared on re-audit:** `superseded_at` set and `superseded_by` NULL. The item was judged again and now passes.
+* **Replaced on re-audit:** `superseded_by` points to the new finding.
+
+Views `nfe_findings.finding_current` and `nfe_findings.finding_history` are created by code with the table.
+
+### 3. Authorizer gap
+
+`authorizer_gap = true` when all of these hold for the rule (catalog `nt_refs`, ADR 0014):
+* it maps to an NT rule with relation `same`;
+* that NT rule's `since` is on or before the item's `dhEmi`;
+* the note is model 55.
+
+The flag changes who acts, not the verdict:
+* the finding stays in the table with its grade and Δ;
+* reports list authorizer gaps in their own section, as a control failure to escalate;
+* self-regularization notices never cite them (ADR 0016).
+
+The issuer cannot be told to fix what the authorizer should have refused, and the state learns that its authorizer
+let it through.
+
+### 4. Supersede and re-audit scope
+
+**One audit run evaluates one scope with one set of versions** (`rtc_sha`, `rule_set_version`), in one Spark plan,
+and writes one MERGE:
+* **Insert:** findings not yet in the table, matched by `finding_id`.
+* **Supersede:**
+  * an old current finding in the scope, for the same (item, rule), with a different `finding_id` gets
+    `superseded_by` set to the new id;
+  * if the item and rule now pass, it gets `superseded_at` only.
+
+Readers see the whole run or none of it.
+
+**What triggers a run, and the scope of each:**
+
+| Trigger | Scope | `supersede_reason` |
+|---|---|---|
+| `NFE_SILVER` (new delivery batch) | the items of the reconciled batches | — (new items, nothing to supersede) |
+| `RTC_REF` (new table version) | items whose `cclasstrib` (or NCM list, reduction, annex item, rate row) changed between the two versions, restricted to issue months inside the changed rows' validity | `rtc_version` |
+| new `rule_set_version` (promoted) | every current finding of the changed rules, plus the items those rules judge in the issue months they apply to | `rule_version` |
+| silver rerun of a batch (`replaceWhere`, ADR 0012 amendment) | the items of that batch | `silver_reload` |
+
+* **Scope = rows that changed:** the scope comes from the SCD2 axis `_rtc_seq` of the reference mirror (ADR 0012 §3).
+  It is the rows with `_valid_from_seq` or `_valid_to_seq` equal to the new sequence, joined to items on code and
+  issue month.
+  * Milestone 3 measures the scope on a simulated new version: it must re-audit only the affected items.
+* **Rule scope:** a run re-evaluates all rules for the items in scope, not only the changed ones.
+  * One plan stays simpler than per-rule plans.
+  * Rules whose result did not change produce the same `finding_id` and write nothing.
+* **Same verdict, new versions:** the finding is replaced with `content_changed = false`. This is the price of
+  stamping each finding with the version that judged it (P4); the scope keeps it small.
+* **A verdict on a superseded finding** (review queue, ADR 0016) moves to its successor or reopens. It is never lost.
+
+### 5. Δ and tolerance
+
+* **Δ = expected tax − declared tax, per tax.** Positive means under-declared, so tax is at stake for the state.
+  `delta_total = delta_cbs + delta_ibs_uf + delta_ibs_mun`.
+* Amounts are recomputed as the authorizer does:
+  * effective rate to 4 decimal places, rounded;
+  * amounts to 2 decimal places;
+  * tolerance of 0.01 per amount (UB35-10, UB54-10, UB67-10).
+
+  A difference inside the tolerance is a pass, not a finding with a tiny Δ.
+* **Rules without tax consequence** (A01–A05, E02) have NULL Δ.
+* **2026 amounts are informational:** the test rates are offset against PIS/Cofins (LC 214 arts. 343–348). The Δ is
+  still computed and shown, labelled informational for 2026 issue dates, because 2026 is the cheap year to correct
+  classification (design 0002 §1.4).
+
+### 6. Auditor quality gate
+
+**Ground truth.** The generator's ground truth gains fiscal anomaly labels, one per catalog rule (`anomaly.label`).
+Each label marks the (file, item) it was planted on.
+
+**Gate** `pipelines/nfe/gates/findings_truth.py`, alongside `silver_truth`:
+* compares the current findings of the run with the ground truth, per rule;
+* passes only with recall 100 % and no false positive per rule;
+* writes `nfe_eval.findings_gate`.
+
+**Promotion.**
+* A `rule_set_version` is **promoted** only by a passing gate (baseline and ratchet as ADR 0009).
+* Findings of a candidate rule set are written all the same: they are evidence of what it found.
+* The gold reads only findings of promoted rule sets, and `NFE_FINDINGS` is emitted only after a promoted run.
+
+### 7. Table properties and budget
+
+* **Properties:**
+  * deletion vectors on `finding`, so setting `superseded_*` writes only the rows it touches (ADR 0011);
+  * Change Data Feed on, for diagnosis (ADR 0012 §5);
+  * optimized writes.
+* **Size:** findings grow with the defect rate, not with the volume. At the generator's default of 2 % of notes
+  with a defect (`--sujo`), a year of 1 M notes gives tens of thousands of findings. Re-audit replacements add to
+  that in proportion to the codes a new table version touches. This stays far inside the 1–2 GB that design 0002
+  §8.1 sets aside for silver, reference, findings and gold.
+
+## Alternatives considered
+
+* **Store every evaluation, pass or fail.** Rejected: 50 M rows a year for "nothing wrong", which is 25× the
+  findings. Coverage counts answer the same lane 2/3 questions.
+* **Update findings in place on re-audit.** Rejected: it breaks P7, and Delta time travel only covers the 168 h
+  VACUUM window (ADR 0012 §5).
+* **Random `finding_id` (uuid).** Rejected: reruns would duplicate findings, or would need a delete-and-rewrite that
+  loses the supersede history.
+* **Drop the rules the authorizer enforces.** Rejected:
+  * they are cheap;
+  * a gap in the authorizer is a finding the state wants;
+  * the authorizer's own table version can lag the RTC.
+* **One finding per note instead of per item.** Rejected: the law, the RTC and the reduction apply per item; a
+  note-level view is a gold aggregate.
+
+## Consequences
+
+* **Code:** milestone 3 creates `nfe_findings.finding`, `rule_coverage`, `audit_batch` and the two views. It also
+  writes the engine (`pipelines/nfe/nfe05_audit.py`) and the gate `gates/findings_truth.py`.
+* **Generator:**
+  * gains a fiscal anomaly matrix with one label per catalog rule; the three labels planted today map to A03, E01
+    and E02 (catalog);
+  * planted anomalies on rules the authorizer enforces are realistic only as authorizer gaps; the ground truth
+    carries the expected `authorizer_gap` so the gate checks the flag too.
+* **Review queue (ADR 0016):** syncs current findings by `finding_id` and follows `superseded_by`.
+* **Reports:** the report and the fact pack (ADR 0015) cite `finding_id`, `rule_id` + version, `rtc_sha` and
+  `law_version`.
