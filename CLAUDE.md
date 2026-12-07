@@ -195,7 +195,7 @@ Regra de acesso: sempre usar o IP/nome Tailscale, nunca o IP da LAN.
   (own RNG, off by default, not in `--sujo`). Gate `python -m pipelines.nfe.gates.silver_truth` (by hand; only
   `pipelines/nfe/gates/` reads `truth/` and `nfe_eval`). Pilot: 2 batches, 5,511 files, 49/49 planted data anomalies
   caught, 0 false positives; silver ~45 s per 2,700-note batch. Tests: `tests/test_nfe_silver_contract.py`,
-  `tests/spark/test_nfe_silver.py` (the Spark `lake` fixture clears the DeltaLog cache: one 1 GiB session serves
+  `tests/spark/test_nfe_silver.py` (the Spark `lake` fixture clears the DeltaLog cache: one 2 GiB session (1 GiB until 3c) serves
   the whole suite).
 - Before milestone 3 (2026-12-06, ADRs 0013/0014 accepted): findings model (item x rule x versions, deterministic
   `finding_id`, append-only + supersede in one MERGE, `authorizer_gap`, passes only as `rule_coverage` counts) and

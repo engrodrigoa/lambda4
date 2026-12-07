@@ -24,6 +24,9 @@ def spark(tmp_path_factory):
                # Delta rebuilds its table snapshot after every commit, in 50 partitions by default
                .config("spark.databricks.delta.snapshotPartitions", "2")
                .config("spark.ui.enabled", "false")
+               # 1 GiB served the suite until the NF-e audit tests (milestone 3c: full ingest + several audits and
+               # MERGEs per test); with them the heap ran out at the end of the run, in whichever test came last
+               .config("spark.driver.memory", "2g")
                .config("spark.sql.session.timeZone", "UTC")
                .getOrCreate())
     session.sparkContext.setLogLevel("ERROR")
@@ -44,6 +47,6 @@ def lake(tmp_path, monkeypatch, spark):
     yield tmp_path / "lake"
     settings.get_settings.cache_clear()
     # one session serves the whole suite and every test makes new tables: drop the cached DeltaLogs (snapshots of
-    # tables in deleted temp folders) and cached frames, or the 1 GiB driver heap fills up after ~40 tests
+    # tables in deleted temp folders) and cached frames, or the driver heap fills up after ~40 tests
     spark.catalog.clearCache()
     spark._jvm.org.apache.spark.sql.delta.DeltaLog.clearCache()
