@@ -178,7 +178,8 @@ Each label marks the (file, item) it was planted on.
 ## Consequences
 
 * **Code:** milestone 3 creates `nfe_findings.finding`, `rule_coverage`, `audit_batch` and the two views. It also
-  writes the engine (`pipelines/nfe/nfe05_audit.py`) and the gate `gates/findings_truth.py`.
+  writes the engine (`pipelines/nfe/nfe06_audit.py`: `nfe05` became the reference sync in 3a) and the gate
+  `gates/findings_truth.py`.
 * **Generator:**
   * gains a fiscal anomaly matrix with one label per catalog rule; the three labels planted today map to A03, E01
     and E02 (catalog);
@@ -221,3 +222,143 @@ Each label marks the (file, item) it was planted on.
   * B01 uses NCM 84249090, outside the `200038` list.
 
   A new RTC release that changes one of them shows up as a gate failure in 3c, not as a silent pass.
+
+## Amendment (2026-12-06, milestone 3c: the engine as built)
+
+**Code.**
+* `pipelines/nfe/audit_model.py`: tables, views, rule metadata, scope planning, and the pure twins of the engine's
+  columns (`finding_id`, `authorizer_gap`, `supersede_reason`).
+* `pipelines/nfe/audit_rules.py`: the reference as of a version and the evaluation, one Spark plan per run.
+* `pipelines/nfe/nfe06_audit.py`: scope, evaluation, MERGE, coverage and `audit_batch`.
+* `pipelines/nfe/gates/findings_truth.py`: the gate, which also promotes the rule set.
+* DAG `nfe_audit`:
+  * runs `preflight → ref_sync → audit → gate → finalize`;
+  * is triggered by `NFE_SILVER | RTC_REF` and created paused;
+  * the gate task emits `NFE_FINDINGS`.
+
+**Tables (§1, §2) as built.**
+* `finding` also carries `dt_emissao`, `modelo` and `cfop`, plus `delta_informational` (true up to the catalog's
+  `engine.delta_informational_until`, 2026-12-31).
+* `rule_coverage` has one row per run × rule × issue month, with `unit` (`item` or `note`), the passed / failed /
+  not-judged counts and `not_judged_reasons`.
+* `audit_batch` records:
+  * the scope kinds;
+  * the batch → silver `_run_id` map the run read;
+  * `rtc_seq` and the previous one;
+  * the rule set version and sha;
+  * the new / replaced / cleared counts.
+* Deletion vectors, CDF and optimized writes are on `finding`.
+
+**Scope from state, not from the trigger (§4 refined).** `audit_model.plan_scope` decides the scope from three
+sources: the RECONCILED batches in ctrl, the silver `_run_id` of each one, and the last `audit_batch` rows.
+
+| Kind | When | Items |
+|---|---|---|
+| `batch` | a reconciled batch no audit has read | the whole batch |
+| `silver_reload` | its silver `_run_id` changed since its audit | the whole batch |
+| `rtc_version` | `_rtc_seq` > the highest seq audited | items of audited batches whose code was touched by reference rows changed in (last, current], within those rows' validity |
+| `rule_set` | the repository's rule set ≠ the last audit's | every item |
+| `full` | CLI `--full` | every item |
+
+* **Code-level tables.** A changed row of `classificacao_tributaria`, `percentual_reducao`,
+  `tipo_dfe_classificacao`, `ncm_aplicavel`, `tratamento_classificacao`, `excecao_ncm_aplicavel`, `anexo`,
+  `tipo_dfe` or `tratamento_tributario` maps to codes.
+* **Global tables.** A changed row of `situacao_tributaria`, `tributo`, `tributo_situacao_tributaria` or
+  `aliquota_referencia` takes every item issued in its window.
+* **Per-rule scope after a rule set change** (§4: "the items those rules judge") is deferred. Every engine rule
+  judges nearly every item, so a new rule set re-audits all of them.
+* **Nothing pending → exit 99.**
+
+**The reference as of a version.**
+* **IBS/CBS rows only.** Imposto Seletivo classifications share codes with IBS/CBS ones: 000001 is both, with
+  different NCM lists from 2027. They are told apart by the taxes their CST is bound to in
+  `TRIBUTO_SITUACAO_TRIBUTARIA`, which joined the mirror (ADR 0012 amendment).
+* **End dates are inclusive.** The RTC end date is the last valid day: 220001 runs from 2026-01-01 to 2026-01-01.
+* **One row per key and day.** Two rows of one key in force on the same day BLOCK (`nfe.audit_ref_overlap`). The
+  windows of lists (DF-e types, NCM lists) are merged first, so every lookup join matches at most one row.
+
+**Classification gate.**
+* A01 → A02 → A03: each is judged only when the previous one passed.
+* The rules in `engine.depends_on_classification` (A04, B01, B02, C01, C02, F01, F02) are not judged when the
+  chain fails: reason `classification_failed`, ADR 0013 amendment of 3b.
+
+**Not judged, with a reason (coverage, design 0003 §5).**
+* `missing_<column>`: WARN `nfe.audit_missing_fields`.
+* Reasons for an item the rule does not apply to: `classification_failed`, `no_ncm_list`, `no_annex_item`,
+  `return` (C02), `rate_type` (C02: fixed, sector and no-rate types), `no_gred` (C03), `cfop_outside_seed` (F01),
+  `not_a_return` and `original_not_in_silver` (F02).
+* `nfe.audit_coverage_balance` BLOCKs when in scope ≠ evaluated + not judged, per rule and month.
+
+**Δ (§5) as built.**
+* **Rate-dependent rules (B01, B02, C01–C03, D01)** recompute the item's tax with the expected parameter: gross =
+  base × rate (2 places), minus the deferral (pDif of the gross), zero when the amount is refunded (gDevTrib).
+  Δ = that − the declared amount.
+* **D02** is recomputed amount − declared.
+* **D03** fills `delta_total` only: vIBS is a sum field, not a tax.
+* **F02** is the gross difference between the original and the declared effective rates.
+
+**One plan, one pass.** Each frame (items, notes) gets one projection that builds the array of every rule's
+evaluation (same struct type) and explodes it. A union of one select per rule had made the plan, not the data, fill
+the 1 GiB driver of the test suite. The ids did not change: a `--full` re-audit of the real lake wrote nothing.
+
+**MERGE (§4).**
+* One per run, as decided.
+* The merge source (new findings + supersede instructions) is collected and rebuilt before the MERGE. Findings grow
+  with the defect rate, not the volume (§7), and the engine's plan made the 1 GiB test driver run out of heap.
+* `content_changed` compares the maps on sorted entries. A map that went through the driver can come back in another
+  order. The first real run marked 60 replaced findings as changed; their flag was corrected the same day, and the
+  re-audit test now requires `content_changed = false` on every replaced finding.
+* A run with nothing new writes no commit.
+
+**Note attributes.**
+* The engine takes the note's attributes (silver `ITEM_NOTE_COLUMNS`) from `nfe_silver.nota` when the item's copy
+  is NULL.
+* Items of batches loaded before 3b had no `modelo` copy. On those items the authorizer gap came out false and A04
+  was not judged.
+* A04 now `requires` `modelo`, so a note without it is a WARN, not a silent coverage reason.
+
+**Gate (§6) as built.**
+* **What it compares:** the current findings of every audited batch that has a truth file with its labels, per rule.
+  * Note-level labels go on `n_item` NULL.
+  * Truth files of generator lambda4-2 have no `item` column; their only item label, `cclasstrib_incoerente`, is
+    always on item 1.
+* **What a pass needs:**
+  * recall 100 % and 0 false positives per rule;
+  * the authorizer gap equal to the flag derived from the catalog;
+  * every `planted` rule exercised at least once;
+  * every current finding from the repository's rule set version.
+* **After a pass:** the gate promotes the rule set (`nfe_ref.rule_set.promoted`).
+* **After a failure:** the gate BLOCKs (`nfe.findings_gate`) and `NFE_FINDINGS` is not emitted.
+* **Ratchet:** the criterion is absolute (100 %, 0), so there is no baseline file to ratchet.
+* **Where results go:** `nfe_eval.fiscal_truth` holds the labels and `nfe_eval.findings_gate` one row per rule ×
+  gate run.
+
+**Generator lambda4-4.** With `--com-is`, the IBS/CBS base now adds vIS (UB16-10 text, LC 214 art. 12), so D01
+does not flag the IS items. Notes written without the option are unchanged.
+
+**Measured.**
+* **Tests** (`tests/spark/test_nfe_audit.py`, real RTC snapshot, local Spark):
+  * **Generated batch with every plantable anomaly:** 87/87 found, 0 false positives, rule set promoted.
+  * **Idempotency:** a rerun exits 99, and `--full` writes nothing.
+  * **RTC v2** (the 200038 reduction 60 % → 50 %):
+    * the scope is exactly the 143 items with 200038;
+    * the other findings are untouched;
+    * 17 findings are replaced (`rtc_version`, content unchanged);
+    * 3 are cleared, including the planted 50 % one;
+    * nothing is deleted.
+  * **RTC v3** (synthetic: every annex item closes on 2026-08-31): B02 finds 232 September items, only on the codes
+    with NCM lists. This is the B02 test the amendment of 3b promised.
+* **Real lake:**
+  * **Scope:** 3 batches, 25,770 items and 8,151 notes, giving 402,852 evaluations in 151 s on the cluster.
+  * **Rule set 0.4.0:** the gate found 260/260 with 0 false positives, but had 40 gap mismatches (the `modelo` issue
+    above), so it was not promoted.
+  * **Rule set 0.5.0:** a full re-audit replaced the 260 findings (`rule_version`) and wrote 260 new ones, 233 of
+    them authorizer gaps. The gate found 260/260 with 0 false positives and 0 gap mismatches, and promoted 0.5.0.
+  * **Rerun:** exit 99.
+
+**Known limits.**
+* **`finding_id` does not include the engine's code.** An engine fix that changes a column outside `declared` /
+  `expected` (the gap flag) reaches stored findings only through a new rule set version. That is how 0.5.0 came
+  about.
+* **gTribRegular is not judged by A05:** silver has no column for it and the RTC 1.7.3 table no indicator.
+* **The NF-e DAGs are not wired to `chain.py` yet.**

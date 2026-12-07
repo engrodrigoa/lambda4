@@ -616,9 +616,10 @@ def gerar_nota(rng: random.Random, cad: Cadastro, dt: datetime, args, defeito: s
                                   ("pIS", fmt(10, 4)), ("vIS", fmt(vis))])
 
         # IBS / CBS
-        vbc = vprod + vii - vicms - vpis - vcof          # lambda4: + vII (UB16-10; zero fora da importação)
+        # lambda4: + vII e + vIS (UB16-10; zero fora da importação e sem --com-is: as notas padrão não mudam)
+        vbc = vprod + vii + vis - vicms - vpis - vcof
         if alvo and fiscal == "vbc_composicao_divergente":
-            vbc = vprod + vii - vicms                    # esquece de excluir PIS e COFINS da base
+            vbc = vprod + vii + vis - vicms              # esquece de excluir PIS e COFINS da base
         if perfil == "agro_dif":
             cst, cclass, pred_aliq, pdif = "515", "515001", D(60), D(100)
         elif perfil == "agro_red":
@@ -786,7 +787,7 @@ def escrever_atomico(destino: Path, conteudo: str) -> None:
 
 # ------------------------------------------------------------------------------ lambda4: eventos e controle v2
 CONTRATO_CONTROLE = 2
-VERSAO_GERADOR = "lambda4-3"
+VERSAO_GERADOR = "lambda4-4"   # 3c: vIS na base do IBS/CBS com --com-is
 SEMENTE_EVENTOS = 0x5EED_E7  # xor com a seed das notas: eventos têm o próprio sorteio, as notas não mudam
 
 

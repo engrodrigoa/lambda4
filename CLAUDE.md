@@ -195,7 +195,7 @@ Regra de acesso: sempre usar o IP/nome Tailscale, nunca o IP da LAN.
   (own RNG, off by default, not in `--sujo`). Gate `python -m pipelines.nfe.gates.silver_truth` (by hand; only
   `pipelines/nfe/gates/` reads `truth/` and `nfe_eval`). Pilot: 2 batches, 5,511 files, 49/49 planted data anomalies
   caught, 0 false positives; silver ~45 s per 2,700-note batch. Tests: `tests/test_nfe_silver_contract.py`,
-  `tests/spark/test_nfe_silver.py` (the Spark `lake` fixture clears the DeltaLog cache: one 1 GiB session serves
+  `tests/spark/test_nfe_silver.py` (the Spark `lake` fixture clears the DeltaLog cache: one 2 GiB session (1 GiB until 3c) serves
   the whole suite).
 - Before milestone 3 (2026-12-06, ADRs 0013/0014 accepted): findings model (item x rule x versions, deterministic
   `finding_id`, append-only + supersede in one MERGE, `authorizer_gap`, passes only as `rule_coverage` counts) and
@@ -225,6 +225,19 @@ Regra de acesso: sempre usar o IP/nome Tailscale, nunca o IP da LAN.
   `modelo`; note `v_ii`, `v_fcp`, `dest_id_estrangeiro`, `dest_cod_pais` (write with `mergeSchema`). Rule set 0.3.0.
   3c must skip classification-dependent rules when A01-A03 fail (A03 defect also breaks B01/C01). Tests:
   `tests/test_nfe_generator_fiscal.py`.
+- Milestone 3c (2026-12-06, ADR 0012/0013/0014 amendments): engine `pipelines/nfe/nfe06_audit.py` (+ `audit_rules.py`
+  evaluation, `audit_model.py` tables/scope) -> `nfe_findings.finding` (append-only, one MERGE per run inserts new
+  deterministic ids and supersedes: replaced / cleared; views `finding_current` / `finding_history`), `rule_coverage`
+  (not judged + reason per rule x month), `audit_batch` (written last). Scope from state: new / silver-reloaded
+  batches, items touched by a new RTC version, everything after a new rule set; nothing pending = exit 99. Reference
+  as of `_rtc_seq`, IBS/CBS rows only (mirror gained `tributo_situacao_tributaria`, 13 tables), end dates inclusive,
+  classification gate A01->A02->A03. Gate `python -m pipelines.nfe.gates.findings_truth` (recall 100 %, 0 FP, gap as
+  the catalog says, every planted rule exercised) promotes the rule set; DAG `nfe_audit` (`NFE_SILVER | RTC_REF`,
+  paused; gate emits `NFE_FINDINGS`). Rule set 0.5.0 promoted (0.4.0 failed the real gate: items of pre-3b batches
+  lacked `modelo`; the engine now reads note attributes from `nfe_silver.nota`). Real lake: 3 batches, 25,770 items,
+  260 findings, 233 authorizer gaps. Grafana `lambda4-nfe-audit` ("NF-e · Auditor L0/L1"). Tests:
+  `tests/test_nfe_audit.py`, `tests/spark/test_nfe_audit.py` (real RTC snapshot from the local Postgres; simulated
+  RTC v2/v3 re-audit, B02 on a synthetic annex closure).
 
 ## Model policy (set by the owner)
 - Use **Opus 5.5** to write/generate code (precision); **Sonnet 5.5** for general discussion and planning (token economy). Prioritize Opus 5.5 when in doubt about code correctness.

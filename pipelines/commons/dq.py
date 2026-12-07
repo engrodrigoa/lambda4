@@ -123,6 +123,14 @@ SEVERITY: dict[str, Severity] = {
     "nfe.rate_seed_provision": Severity.WARN,           # a current reference rate without its LC 214 provision
     "nfe.rule_set_unbumped": Severity.BLOCK,            # same rule_set_version in the lake with another content
     "nfe.rule_set_unlocked": Severity.WARN,             # rule_set.lock.json does not pin the content of the version
+    # NF-e audit engine (milestone 3c, ADR 0013): a fiscal finding is never a pipeline failure; these judge the engine
+    "nfe.audit_reference_missing": Severity.BLOCK,      # nfe_ref holds no RTC version: nothing to judge by
+    "nfe.audit_rule_set_mismatch": Severity.BLOCK,      # repository rule set != the one nfe05_ref_sync loaded
+    "nfe.audit_ref_overlap": Severity.BLOCK,            # two reference rows of one key in force on the same day
+    "nfe.audit_coverage_balance": Severity.BLOCK,       # in scope != evaluated + not judged, per rule and month
+    "nfe.audit_missing_fields": Severity.WARN,          # items not judged: a field a rule requires is missing
+    "nfe.findings_gate": Severity.BLOCK,                # gate: findings x truth, recall 100 %, 0 FP, gaps as catalog
+    "nfe.findings_gate_truth_missing": Severity.WARN,   # audited batches without ground truth are not gated
 }
 
 

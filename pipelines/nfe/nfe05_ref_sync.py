@@ -19,9 +19,10 @@ Order of a run (design 0003 §3.1, reference column):
      last); the same version with another content BLOCKs (`nfe.rule_set_unbumped`); the lock file must pin the
      content (WARN `nfe.rule_set_unlocked`, the unit test fails first).
 
-Exit 99 when neither the RTC version nor the rule set changed (parity is still checked). Idempotent: a rerun after a
-crash between two writes redoes the version (the `rtc_version` row is missing, so the tables are rewritten from the
-history as it was).
+Exit 99 when neither the RTC version nor the rule set changed (parity is still checked). A table added to
+`RTC_TABLES` after its version was mirrored is mirrored at that version (its rows start there) and counts as a
+change. Idempotent: a rerun after a crash between two writes redoes the version (the `rtc_version` row is missing,
+so the tables are rewritten from the history as it was).
 """
 from __future__ import annotations
 
@@ -137,10 +138,15 @@ def check_snapshot(task: TaskRun, version: dict, tables: dict, last: int | None)
                message=f"carga {seq} is not older than the last mirrored version {last}")
 
 
-def mirror_version(task: TaskRun, spark, version: dict, tables: dict, now: dt.datetime) -> dict[str, dict[str, int]]:
+def mirror_version(task: TaskRun, spark, version: dict, tables: dict, now: dt.datetime,
+                   only: set[str] | None = None) -> dict[str, dict[str, int]]:
+    """Every table of a new version, or `only` the tables added to the mirror after this version was mirrored (their
+    rows start at the current `_rtc_seq`: first mirrored there)."""
     seq, sha, run_id = int(version["carga_id"]), version["sha"], task.ctx.run_id
     changes: dict[str, dict[str, int]] = {}
     for table, (cols, rows) in tables.items():
+        if only is not None and table not in only:
+            continue
         key, data_cols = R.RTC_TABLES[table], [c for c, _ in cols]
         name = R.delta_table(table)
         history = read_rows(spark, name, f"_valid_from_seq < {seq}")    # a crashed attempt of `seq` is redone
@@ -241,8 +247,15 @@ def run_sync(task: TaskRun, spark, conn=None, *, source: tuple | None = None, ru
 
     new_version = last is None or seq > last
     changes: dict[str, dict[str, int]] = {}
+    added: list[str] = []
     if new_version:
         changes = mirror_version(task, spark, version, tables, now)
+    else:                       # a table joined RTC_TABLES after this version was mirrored (3c: CST -> tax)
+        added = sorted(t for t in tables if not spark.catalog.tableExists(R.delta_table(t)))
+        if added:
+            changes = mirror_version(task, spark, version, tables, now, only=set(added))
+            log_event(task.log, "ref_tables_added", f"tables added to the mirror at v{seq}: {added}",
+                      rtc_seq=seq, tables=added)
     digests = parity(task, spark, tables)
     if new_version:
         flat = {f"{t}.{k}": v for t, c in changes.items() for k, v in c.items()}
@@ -263,7 +276,7 @@ def run_sync(task: TaskRun, spark, conn=None, *, source: tuple | None = None, ru
     task.set(rows_in=sum(len(rows) for _, rows in tables.values()), rows_out=touched)
     task.metric(rtc_seq=seq, rtc_new_version=int(new_version), rtc_rows_touched=touched, rate_seed_rows=rates,
                 rule_set_new=int(new_rule_set))
-    if new_version or new_rule_set:
+    if new_version or new_rule_set or added:
         for name in [R.delta_table(t) for t in R.RTC_TABLES] + [R.VERSION_TABLE, R.RULE_SET_TABLE,
                                                                 R.RULE_CATALOG_TABLE, R.CFOP_SEED_TABLE]:
             if spark.catalog.tableExists(name):
@@ -272,10 +285,11 @@ def run_sync(task: TaskRun, spark, conn=None, *, source: tuple | None = None, ru
               + (f"mirrored, {touched} rows touched" if new_version else "already mirrored")
               + f"; rule set {rule_set['catalog']['rule_set_version']}: " + ("loaded" if new_rule_set else "present"),
               rtc_seq=seq, new_version=new_version, rows_touched=touched, new_rule_set=new_rule_set)
-    if not new_version and not new_rule_set:
+    if not new_version and not new_rule_set and not added:
         raise TaskSkipped(f"RTC v{seq} and rule set {rule_set['catalog']['rule_set_version']} already in nfe_ref "
                           "(parity checked)")
-    return {"rtc_seq": seq, "new_version": new_version, "changes": changes, "new_rule_set": new_rule_set}
+    return {"rtc_seq": seq, "new_version": new_version, "changes": changes, "new_rule_set": new_rule_set,
+            "tables_added": added}
 
 
 def main(argv: list[str] | None = None) -> int:
