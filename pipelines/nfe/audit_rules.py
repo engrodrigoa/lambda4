@@ -50,11 +50,7 @@ ITEM_COLUMNS = [
 ] + [f"{p}_{t}" for t in TAXES for p in ("p", "p_red_aliq", "p_aliq_efet", "p_dif", "v_dif", "v_devtrib", "v")]
 NOTE_COLUMNS = ["chave_acesso", "_issue_month", "dh_emissao", "dt_emissao", "modelo", "emit_cnpj", "emit_uf",
                 "dest_uf", "v_bc_ibscbs", "v_ibs_uf", "v_ibs_mun", "v_ibs", "v_cbs", "_batch_id", "_file_sha256"]
-# columns of one evaluation row (union of every rule's select)
-EVAL_COLUMNS = KEY + ["_issue_month", "dh_emissao", "dt_emissao", "modelo", "emit_cnpj", "emit_uf", "dest_uf",
-                      "cclasstrib", "cst_ibscbs", "ncm", "cfop", "_batch_id", "_file_sha256", "rule_id", "status",
-                      "reason", "declared", "expected", "evidence", "delta_cbs", "delta_ibs_uf", "delta_ibs_mun",
-                      "delta_total"]
+
 
 
 # ------------------------------------------------------------------------------------------------- reference
@@ -582,7 +578,12 @@ def note_rules(rule_set: dict[str, Any]) -> dict[str, Rule]:
     }
 
 
-def _select(df, rule_id: str, rule: Rule, requires: list[str], gated: bool):
+IDENTITY = [*KEY, "_issue_month", "dh_emissao", "dt_emissao", "modelo", "emit_cnpj", "emit_uf", "dest_uf",
+            "cclasstrib", "cst_ibscbs", "ncm", "cfop", "_batch_id", "_file_sha256"]
+
+
+def _evaluation(rule_id: str, rule: Rule, requires: list[str], gated: bool):
+    """One rule's evaluation of the current row, as a struct (every rule's struct has the same type)."""
     from pyspark.sql import functions as F
 
     reasons: list[tuple[str, Any]] = [(f"missing_{c}", F.col(c).isNull()) for c in requires]
@@ -608,9 +609,7 @@ def _select(df, rule_id: str, rule: Rule, requires: list[str], gated: bool):
         total = total.cast("decimal(15,2)")
     else:
         total = F.lit(None).cast("decimal(15,2)")
-    return df.select(
-        *KEY, "_issue_month", "dh_emissao", "dt_emissao", "modelo", "emit_cnpj", "emit_uf", "dest_uf",
-        "cclasstrib", "cst_ibscbs", "ncm", "cfop", "_batch_id", "_file_sha256",
+    return F.struct(
         F.lit(rule_id).alias("rule_id"), status.alias("status"), reason.alias("reason"),
         only_fail(_map(rule.declared), "map<string,string>").alias("declared"),
         only_fail(_map(rule.expected), "map<string,string>").alias("expected"),
@@ -634,20 +633,27 @@ def note_frame(notes, note_items):
 
 
 def evaluate(ctx, notes_ctx, rule_set: dict[str, Any]):
-    """Union of every engine rule's evaluation (item rules over `ctx`, note rules over `notes_ctx`)."""
+    """Every engine rule's evaluation, one row per item (note) x rule. One projection per frame builds the array of
+    the rules' evaluations and explodes it: the items are read once, and the plan stays one node per frame (a union
+    of one select per rule made the plan, not the data, fill a 1 GiB driver)."""
+    from pyspark.sql import functions as F
+
     eng = A.engine_params(rule_set)
     gated = set(eng["depends_on_classification"])
     items, notes = item_rules(rule_set), note_rules(rule_set)
-    frames = []
+    on_items, on_notes = [], []
     for r in A.engine_rules(rule_set):
         rid = r["id"]
         if rid in A.NOTE_RULES:
-            frames.append(_select(notes_ctx, rid, notes[rid], list(r["requires"]), False))
+            on_notes.append(_evaluation(rid, notes[rid], list(r["requires"]), False))
         elif rid in items:
-            frames.append(_select(ctx, rid, items[rid], list(r["requires"]), rid in gated))
+            on_items.append(_evaluation(rid, items[rid], list(r["requires"]), rid in gated))
         else:
             raise ValueError(f"rule {rid} is in the catalog but the engine has no code for it")
-    out = frames[0]
-    for f in frames[1:]:
-        out = out.unionByName(f)
-    return out
+
+    def explode(df, evaluations):
+        return (df.select(*IDENTITY, F.explode(F.array(*evaluations)).alias("e"))
+                .select(*IDENTITY, "e.*"))
+
+    out = explode(ctx, on_items)
+    return out.unionByName(explode(notes_ctx, on_notes)) if on_notes else out

@@ -297,6 +297,10 @@ sources: the RECONCILED batches in ctrl, the silver `_run_id` of each one, and t
 * **D03** fills `delta_total` only: vIBS is a sum field, not a tax.
 * **F02** is the gross difference between the original and the declared effective rates.
 
+**One plan, one pass.** Each frame (items, notes) gets one projection that builds the array of every rule's
+evaluation (same struct type) and explodes it. A union of one select per rule had made the plan, not the data, fill
+the 1 GiB driver of the test suite. The ids did not change: a `--full` re-audit of the real lake wrote nothing.
+
 **MERGE (§4).**
 * One per run, as decided.
 * The merge source (new findings + supersede instructions) is collected and rebuilt before the MERGE. Findings grow
