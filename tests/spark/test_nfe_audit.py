@@ -20,7 +20,7 @@ from pipelines.nfe.nfe01_claim import run_claim
 from pipelines.nfe.nfe02_bronze import run_bronze
 from pipelines.nfe.nfe03_silver import run_silver
 from pipelines.nfe.nfe04_reconcile import run_reconcile
-from pipelines.nfe.nfe05_ref_sync import read_rtc, run_sync
+from pipelines.nfe.nfe05_ref_sync import run_sync
 from pipelines.nfe.nfe06_audit import run_audit
 from tests.test_nfe_ingest import generate
 
@@ -28,21 +28,6 @@ pytestmark = pytest.mark.spark
 NOW = datetime(2026, 12, 6, 18, 0, tzinfo=UTC)
 DBS = ("nfe_bronze", "nfe_silver", "nfe_ref", "nfe_findings", "nfe_eval", "ctrl", "audit")
 GEN = ("--sujo", "--fiscal-anomaly-rate", "0.35", "--import-rate", "0.1", "--return-rate", "0.1")
-
-
-@pytest.fixture(scope="module")
-def rtc_snapshot():
-    """The real RTC as nfe05 reads it (one repeatable-read transaction); skipped without the local Postgres."""
-    try:
-        from pipelines.commons.pg import connect
-
-        with connect() as conn:
-            version, tables = read_rtc(conn)
-    except Exception as exc:                                       # noqa: BLE001 - any connection problem
-        pytest.skip(f"local Postgres ref_rtc not available: {exc}")
-    if not tables["tributo_situacao_tributaria"][1]:
-        pytest.skip("ref_rtc has no tributo_situacao_tributaria rows")
-    return version, tables
 
 
 @pytest.fixture
@@ -59,8 +44,8 @@ def _run(fn, layer="gold"):
     return run_task(fn, pipeline=PIPELINE, task_id="t", layer=layer)
 
 
-def _load(spark, nl, ctrl, quarantine, rtc_snapshot, n=220, seed=31):
-    generate(nl.inbox / "lote_001", *GEN, n=n, seed=seed, truth=nl.truth)
+def _load(spark, nl, ctrl, quarantine, rtc_snapshot, n=220, seed=31, extra=()):
+    generate(nl.inbox / "lote_001", *GEN, *extra, n=n, seed=seed, truth=nl.truth)
     assert _run(lambda t: run_claim(t, ctrl, nl, now=NOW), "landing") == EXIT_OK
     assert _run(lambda t: run_bronze(t, spark, ctrl), "bronze") == EXIT_OK
     assert _run(lambda t: run_silver(t, spark, ctrl, quarantine), "silver") == EXIT_OK

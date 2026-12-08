@@ -35,6 +35,7 @@ def sql_text(q: str, run_id: str) -> str:
     q = re.sub(r"\$__timeFilter\(([^)]+)\)", r"\1 > now() - interval '30 days'", q)
     q = re.sub(r"\$__timeGroupAlias\(([^,]+),\s*'[^']*'\)", r"date_trunc('hour', \1) AS time", q)
     q = q.replace("$run_id", run_id).replace("$gproduto", "GASOLINA")
+    q = q.replace("$month", "(SELECT max(_issue_month) FROM nfe_gold.risk_issuer_month)")
     for var, value in VAR_SAMPLES.items():
         q = q.replace("${" + var + ":singlequote}", value)
     return q

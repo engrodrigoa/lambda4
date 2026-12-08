@@ -324,3 +324,39 @@ without changing the §3 columns:
   * The base terms they lack still count as zero.
   * The note attributes copied onto items (`modelo`, `id_dest`) are read from `nfe_silver.nota` by the engine, so
     such batches no longer need a reload to be audited.
+
+## Amendment (2026-12-07, milestone 4: the gold as built)
+
+* **`nfe_gold`** (`s3://gold/nfe/`, written by `pipelines/nfe/nfe07_gold.py`, model in `pipelines/nfe/gold_model.py`):
+
+  | Table | Grain | Partition | Write |
+  |---|---|---|---|
+  | `item_audit` | every item of the audited batches | `_issue_month` | `replaceWhere` on the rebuilt months |
+  | `note_audit` | every note of the audited batches | `_issue_month` | same |
+  | `risk_issuer_month` | issuer × issue month (authorized notes) | none | same (predicate on `_issue_month`) |
+  | `risk_rule_month` | rule × unit (item / note) × issue month (authorized notes) | none | same |
+  | `risk_code_month` | cClassTrib × CST × issue month (authorized notes) | none | same |
+  | `audit_batch_index` | one row per delivery batch | none | overwrite (small) |
+  | `gold_build` | one row per gold build, written last | none | append |
+
+  * Optimized writes on; no deletion vectors or CDF: the gold is rebuilt, not updated, and its history is the
+    findings' (ADR 0013).
+  * **Clustering inside the month (§2) was not adopted.** `item_audit` holds 25,770 items in 0.6 MB (three files,
+    one per month), about 23 MB per million items. There is nothing for clustering to skip at this size. Revisit
+    with the year data set.
+* **Scope from state.** The gold rebuilds the issue months of the audit runs (`nfe_findings.audit_batch`) that no
+  `gold_build` row lists yet, plus the issue months of notes cancelled by events in those runs' batches. With no gold,
+  or with `--full`, it rebuilds every month. Nothing pending gives exit 99.
+* **Serving copy in Postgres.** Grafana reads Postgres only, so the build copies the risk marts,
+  `audit_batch_index`, the items with findings (`item_flagged`) and `gold_build` into the Postgres schema `nfe_gold`.
+  * The copy is written in one transaction (delete the months, then COPY).
+  * Before the commit, row counts and findings are compared with the Delta frames (BLOCK `nfe.gold_serving_parity`,
+    rolled back on failure).
+  * Arrays travel as comma-joined text, maps as jsonb, timestamps as ISO strings with their offset.
+  * The DDL is idempotent and run by the build itself; it grants SELECT to `grafana_ro` and `dbeaver_ro`.
+  * The agent (milestone 5) reads the Delta gold through DuckDB (`pipelines/commons/lake.py`), not this copy.
+* **DAG.** `nfe_audit` gains `gold` after the gate (`none_failed`, pool `rfb_spark`). It emits the new asset
+  `NFE_GOLD`. A failed gate stops it, so an unpromoted rule set never reaches the gold. A gate skipped because nothing
+  was audited lets it run, so pending gold work is still done.
+* **Ground truth stays isolated.** No gold module reads `nfe_eval` or `truth/`; the existing isolation test covers
+  them.

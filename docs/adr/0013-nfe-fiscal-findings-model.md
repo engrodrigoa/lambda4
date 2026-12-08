@@ -362,3 +362,74 @@ does not flag the IS items. Notes written without the option are unchanged.
   about.
 * **gTribRegular is not judged by A05:** silver has no column for it and the RTC 1.7.3 table no indicator.
 * **The NF-e DAGs are not wired to `chain.py` yet.**
+
+## Amendment (2026-12-07, milestone 4: how the gold reads the findings)
+
+**Only promoted findings (§6).**
+* The gold reads `finding_current`.
+* Every current finding of the months it rebuilds must come from a promoted rule set (BLOCK
+  `nfe.gold_rule_set_unpromoted`). A candidate that failed its gate never reaches the gold, which keeps its last
+  good build.
+* In the DAG, `gold` runs after the gate and not after a failed one.
+
+**One Δ per item: the lead finding.**
+* Each rule recomputes the item's tax correcting one parameter (§5), so two findings on one item can describe the same
+  missing tax. Adding them would count it twice.
+* The item's Δ in `nfe_gold.item_audit` is therefore its **lead finding's**: the largest |`delta_total`| among its
+  findings with a per-tax Δ, ties broken by rule id.
+* D03 never leads: it is a sum field, with its Δ in `delta_total` only. Note rules never lead an item either; E01's Δ
+  is kept per note (`note_audit.delta_note_*`).
+* `risk_rule_month` shows each rule's own Δ, which overlaps other rules on the same item, next to its lead share. Only
+  the lead share adds up to the issuer and code marts.
+
+**Tax at stake** = the positive part of the item's Δ (under-declared), on authorized notes only.
+* The engine judges cancelled notes too, and their findings stay in `item_audit` / `note_audit`.
+* A cancelled note owes no tax, so it leaves the risk marts.
+* 2026 amounts stay informational (§5): `delta_informational` travels to every mart.
+
+**Independent recomputation** (design 0003 §3.2, lane 4 of the gold).
+* `pipelines/nfe/gold_recompute.py` recomputes every current finding's Δ before anything is written. It is plain
+  Python with `Decimal` (half-up, as Spark's `round`) and imports nothing from `audit_rules.py`.
+* Its inputs:
+  * the item's declared values, read again from silver;
+  * the reference parameter the finding cites in `expected`;
+  * for B01/B02, which cite no number, the full rate from `nfe_ref.rate_seed` as of the finding's `rtc_seq`;
+  * for E01, the note totals and the sums of all its items.
+* **What it proves:** the engine's arithmetic, and, summed per month, that the gold neither creates nor loses value.
+  Whether the parameter itself is right is the findings gate's job.
+* A rule with a Δ and no formula is a mismatch, so a new Δ rule must bring its recomputation. A unit test ties the
+  formulas to the catalog.
+* Any difference BLOCKs the build (`nfe.gold_delta_recompute`).
+* **Reconciliation** (BLOCK `nfe.gold_reconcile`), per month:
+  * gold items and notes, and their declared tax, equal silver;
+  * gold findings equal the current findings;
+  * the issuer, code and rule (lead share) marts add up to `item_audit`.
+* A current finding whose item is no longer in silver is an orphan: it is left out with a WARN
+  (`nfe.gold_orphan_findings`).
+
+**Seal prerequisites per batch** (`audit_batch_index.conferido`, design 0003 §3.3 lane 5).
+* The batch must be reconciled in `ctrl`, audited at its current silver run, judged by a promoted rule set, and its
+  gold reconciled.
+* `not_conferido` lists the prerequisites that failed.
+* The numbers check of a report's text belongs to the agent (milestone 5).
+
+**Measured.**
+* **Tests:**
+  * `tests/test_nfe_gold.py` (17): hand-computed Δ for every formula, the lead rule, the seal, and the Postgres copy
+    inside a rolled-back transaction.
+  * `tests/spark/test_nfe_gold.py` (3), on the real RTC snapshot:
+    * the gold reconciles with silver;
+    * every Δ is recomputed and matches (25 findings);
+    * the Spark lead equals its pure twin on every item;
+    * a rerun exits 99, and `--full` gives the same numbers;
+    * a Δ tampered by 0.01 and an unpromoted rule set both BLOCK the build, with nothing written;
+    * a re-audit of one month rebuilds only that month.
+* **Real lake:** first build in 106 s on the cluster.
+  * **Scope:** 3 months, 25,770 items and 8,151 notes, 260 findings (135 on items, 125 on notes; one of each on a
+    cancelled note).
+  * **Recomputation:** 99 Δ recomputed, 0 mismatches.
+  * **Seal:** 3/3 batches conferido.
+  * **Risk marts:** 296 issuers, 781 issuer × month rows. 250 items of cancelled notes are left out.
+  * **Tax at stake:** R$ 971.91, all from B01 (an NCM outside the code's list, so the reduction does not apply) in
+    the batch of milestone 3b, informational (2026).
+  * **Rerun:** exit 99.

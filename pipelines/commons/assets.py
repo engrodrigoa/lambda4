@@ -28,6 +28,9 @@ LC214_SERVING = Asset(name="ai.lc214_dispositivo", uri="lambda://lc214/serving/d
 NFE_SILVER = Asset(name="nfe_silver.nota", uri="lambda://nfe/silver/nota")
 # emitted by nfe_audit's findings gate when the rule set that judged the current findings is promoted (ADR 0013 §6)
 NFE_FINDINGS = Asset(name="nfe_findings.finding", uri="lambda://nfe/findings/finding")
+# emitted by nfe_audit's gold step after the marts, the audit-batch index and the serving copy were rebuilt and
+# reconciled (milestone 4): the agent (milestone 5) refuses a fact pack from a gold older than the last NFE_FINDINGS
+NFE_GOLD = Asset(name="nfe_gold.audit_batch_index", uri="lambda://nfe/gold/audit_batch_index")
 
 # rtc_ref (load_reference): a new RTC table version reached ref_rtc (a new release, a new contract or --force). Only on
 # SUCCESS: an unchanged source makes the load exit 99 (skipped), which emits nothing -> nfe_audit syncs the Delta

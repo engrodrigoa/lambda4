@@ -131,6 +131,12 @@ SEVERITY: dict[str, Severity] = {
     "nfe.audit_missing_fields": Severity.WARN,          # items not judged: a field a rule requires is missing
     "nfe.findings_gate": Severity.BLOCK,                # gate: findings x truth, recall 100 %, 0 FP, gaps as catalog
     "nfe.findings_gate_truth_missing": Severity.WARN,   # audited batches without ground truth are not gated
+    "nfe.gold_rule_set_unpromoted": Severity.BLOCK,     # a current finding comes from an unpromoted rule set
+    "nfe.gold_reconcile": Severity.BLOCK,               # gold != silver / findings, or marts don't add up
+    "nfe.gold_delta_recompute": Severity.BLOCK,         # a finding's Δ recomputed from silver != the stored Δ
+    "nfe.gold_serving_parity": Severity.BLOCK,          # Postgres serving copy != the Delta marts (rolled back)
+    "nfe.gold_batch_unaudited": Severity.WARN,          # batch not audited at its current silver run: left out
+    "nfe.gold_orphan_findings": Severity.WARN,          # current finding whose item is not in audited silver: left out
 }
 
 

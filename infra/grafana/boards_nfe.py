@@ -1,6 +1,7 @@
 """NF-e dashboards (project 4, design 0003 §3.3). "NF-e · Saúde da carga": custody and bronze (milestone 1), silver,
 quarantine and the ground-truth gate (milestone 2). "NF-e · Auditor L0/L1": the audit engine and the findings gate
-(milestone 3c).
+(milestone 3c). "Auditor fiscal · Conformidade": the gold (milestone 4), read from its Postgres serving copy
+(nfe_gold.*, written by nfe07_gold and checked against the Delta marts in the same transaction).
 
 The delivery-batch state lives in Delta (ctrl.delivery_batch, ADR 0012 §4), which Grafana cannot read; every state
 change is also a structured log event (batch_claimed / batch_custody / batch_bronze / batch_silver / batch_reconciled /
@@ -240,4 +241,125 @@ def nfe_audit_board() -> dict:
     b.add(logs("Audit and gate events (Loki)",
                '{job="lambda-pipelines", pipeline="nfe"} |~ "audit_scope|audit_rtc_scope|audit_done|'
                'gate_findings_truth|ref_sync"'), 24, 8)
+    return b.json()
+
+
+GOLD = "nfe_gold"
+GOLD_TASK = "audit.task_run WHERE pipeline = 'nfe' AND task_id = 'nfe07_gold'"
+MONTH_VAR = {"name": "month", "label": "Issue month", "type": "query", "datasource": PG, "refresh": 2, "sort": 0,
+             "query": f"SELECT DISTINCT _issue_month FROM {GOLD}.risk_issuer_month ORDER BY 1 DESC",
+             "definition": f"SELECT DISTINCT _issue_month FROM {GOLD}.risk_issuer_month ORDER BY 1 DESC",
+             "includeAll": True, "multi": True, "current": {}}
+INFORMATIONAL = ("2026 amounts are informational: the test rates are offset against PIS/Cofins (LC 214 arts. "
+                 "343-348, ADR 0013 §5)")
+
+
+def nfe_conformity_board() -> dict:
+    b = Board("lambda4-nfe-conformity", "Auditor fiscal · Conformidade",
+              "NF-e auditor gold (milestone 4): findings, tax at stake, issuers, rules and cClassTrib codes, and the "
+              "seal prerequisites of each delivery batch. Every number is the gold: nfe07_gold copies the Delta "
+              "marts (nfe_gold.*) into Postgres in one transaction checked against them, after the Δ of every "
+              "finding was recomputed from silver and the marts reconciled with silver (design 0003 §3.3). The Δ "
+              "of an item is its lead finding's (no double count); tax at stake = positive Δ on authorized notes.",
+              TAGS, time_from="now-30d")
+    b.vars.append(MONTH_VAR)
+    b.annotations.append(runs_annotation())
+    M_ = "_issue_month IN ($month)"
+    last = f"(SELECT * FROM {GOLD}.gold_build ORDER BY finished_at DESC LIMIT 1)"
+    brl = "currencyBRL"
+
+    b.row("1 · Gold health: freshness, reconciliation and the seal of each batch")
+    b.add(stat("Last gold task", sql(f"SELECT status FROM {GOLD_TASK} ORDER BY started_at DESC LIMIT 1"),
+               mappings=status_mappings(), color_mode="background", text_mode="value"), 3, 4)
+    b.add(stat("Gold age", sql(f"SELECT extract(epoch FROM now() - finished_at) FROM {last} g"), unit="s",
+               desc="time since the last complete gold build (its gold_build row is written last)"), 3, 4)
+    b.add(stat("Issue to gold", sql(f"SELECT (finished_at::date - max_issue_date) FROM {last} g"), unit="d",
+               desc="days from the newest issue date in the gold to the build that brought it"), 3, 4)
+    b.add(stat("Δ recomputed (last build)", sql(f"SELECT recomputed FROM {last} g"),
+               desc="findings whose Δ was recomputed from silver by gold_recompute, independent of the engine; "
+                    "any difference BLOCKs the build (nfe.gold_delta_recompute)"), 3, 4)
+    b.add(stat("Recompute mismatches", sql(f"SELECT recompute_mismatches FROM {last} g"),
+               thresholds=red_if_positive()), 3, 4)
+    b.add(stat("Batches conferido", sql(f"""SELECT count(*) FILTER (WHERE conferido) || ' / ' || count(*)
+               FROM {GOLD}.audit_batch_index"""), text_mode="value",
+               desc="reconciled source to silver, audited at the current silver, rule set promoted, gold reconciled: "
+                    "the batch-level prerequisites of the report's seal (the numbers check is the agent's)"), 3, 4)
+    b.add(stat("Rule set · RTC version", sql(f"SELECT rule_set_version || ' · v' || rtc_seq FROM {last} g"),
+               text_mode="value"), 6, 4)
+    b.add(table("Delivery batches (audit_batch_index)", sql(
+        f"""SELECT _batch_id AS batch, issue_months, notes, notes_cancelled, items, findings, items_with_findings,
+            findings_critical AS critical, gap_findings AS gaps, at_stake, delta_total, rule_set_version AS rule_set,
+            rule_set_promoted AS promoted, rtc_seq, conferido, not_conferido, last_audited_at
+            FROM {GOLD}.audit_batch_index ORDER BY _batch_id DESC"""),
+        units={"at_stake": brl, "delta_total": brl, "last_audited_at": "dateTimeAsIso"}), 24, 7)
+    b.add(table("Gold builds", sql(
+        f"""SELECT finished_at, _gold_run_id AS run_id, full_build, months, items, notes, findings, recomputed,
+            recompute_mismatches AS mismatches, reconciled, rule_set_version AS rule_set, rtc_seq,
+            serving_rows, round(extract(epoch FROM finished_at - started_at)) AS duration_s
+            FROM {GOLD}.gold_build ORDER BY finished_at DESC LIMIT 30"""),
+        units={"finished_at": "dateTimeAsIso", "duration_s": "s"}), 24, 6)
+
+    b.row("2 · Conformity in the selected months")
+    for title, expr, unit, desc in (
+            ("Items", "sum(items)", "short", "items of authorized notes"),
+            ("Items with findings", "sum(items_with_findings)", "short", ""),
+            ("Conformity", "round(100.0 * (sum(items) - sum(items_with_findings)) / nullif(sum(items), 0), 2)",
+             "percent", "items without any current finding / items"),
+            ("Findings (items)", "sum(findings)", "short", "current findings on items of authorized notes"),
+            ("Critical", "sum(findings_critical)", "short", "tax at stake or an invalid code (design 0002 §2.4)"),
+            ("Authorizer gaps", "sum(gap_findings)", "short",
+             "findings the NT 2025.002 authorizer should have rejected: a control failure, never in a notice"),
+            ("Tax at stake", "sum(at_stake)", brl, f"positive Δ of each item's lead finding. {INFORMATIONAL}"),
+            ("Net Δ", "sum(delta_total)", brl, "signed: positive = under-declared, negative = over-declared")):
+        b.add(stat(title, sql(f"SELECT {expr} FROM {GOLD}.risk_issuer_month WHERE {M_}"), unit=unit, desc=desc,
+                   decimals=2 if unit in (brl, "percent") else None), 3, 4)
+    b.add(barchart("Tax at stake by issue month (all months)", sql(
+        f"""SELECT _issue_month::text AS month, sum(at_stake) AS at_stake FROM {GOLD}.risk_issuer_month
+            GROUP BY 1 ORDER BY 1"""), unit=brl, x_field="month", horizontal=False, desc=INFORMATIONAL), 12, 8)
+    b.add(barchart("Findings by grade (selected months)", sql(
+        f"""SELECT grade, sum(findings) AS findings FROM {GOLD}.risk_rule_month WHERE {M_}
+            GROUP BY grade ORDER BY min(CASE grade WHEN 'critical' THEN 0 WHEN 'major' THEN 1
+                                                     WHEN 'minor' THEN 2 ELSE 3 END)"""), x_field="grade",
+        desc="items and notes (E01/E02) of authorized notes"), 12, 8)
+
+    b.row("3 · Issuers ranked by tax at stake")
+    b.add(table("Issuers (risk_issuer_month)", sql(
+        f"""SELECT _issue_month AS month, rank_at_stake AS rank, emit_cnpj, emit_uf AS uf, notes,
+            notes_with_findings, items, items_with_findings, conformity_pct, findings, findings_critical AS critical,
+            gap_findings AS gaps, at_stake, delta_total, delta_informational AS informational
+            FROM {GOLD}.risk_issuer_month WHERE {M_} ORDER BY _issue_month DESC, rank_at_stake LIMIT 200"""),
+        units={"at_stake": brl, "delta_total": brl, "conformity_pct": "percent"}), 24, 9)
+
+    b.row("4 · Rules")
+    b.add(barchart("Findings by rule", sql(
+        f"""SELECT rule_id AS rule, sum(findings) AS findings FROM {GOLD}.risk_rule_month WHERE {M_}
+            GROUP BY rule_id ORDER BY rule_id"""), x_field="rule"), 10, 9)
+    b.add(table("Rule x month (own Δ overlaps other rules on the same item; the lead share adds up)", sql(
+        f"""SELECT _issue_month AS month, rule_id AS rule, family, grade, unit, findings, gap_findings AS gaps,
+            delta_total AS own_delta, lead_findings, lead_delta_total, lead_at_stake
+            FROM {GOLD}.risk_rule_month WHERE {M_} ORDER BY _issue_month DESC, rule_id"""),
+        units={"own_delta": brl, "lead_delta_total": brl, "lead_at_stake": brl}), 14, 9)
+
+    b.row("5 · cClassTrib codes and the items behind the numbers")
+    b.add(table("Codes (risk_code_month)", sql(
+        f"""SELECT cclasstrib, cst_ibscbs AS cst, sum(items) AS items, sum(items_with_findings) AS with_findings,
+            round(100.0 * (sum(items) - sum(items_with_findings)) / nullif(sum(items), 0), 2) AS conformity_pct,
+            sum(findings) AS findings, sum(gap_findings) AS gaps, sum(v_tax) AS declared_tax,
+            sum(at_stake) AS at_stake
+            FROM {GOLD}.risk_code_month WHERE {M_} GROUP BY 1, 2 ORDER BY at_stake DESC, findings DESC LIMIT 100"""),
+        units={"declared_tax": brl, "at_stake": brl, "conformity_pct": "percent"}), 10, 10)
+    b.add(table("Items with findings, by tax at stake (item_flagged)", sql(
+        f"""SELECT dt_emissao, chave_acesso, n_item, emit_cnpj, cclasstrib, ncm, cfop, worst_grade, rules,
+            lead_rule, at_stake, delta_total, cancelled, gap_findings AS gaps
+            FROM {GOLD}.item_flagged WHERE {M_} ORDER BY at_stake DESC, delta_total DESC LIMIT 200"""),
+        units={"at_stake": brl, "delta_total": brl}), 14, 10)
+
+    b.row("6 · Gold checks and events")
+    b.add(table("Checks of the gold", sql(
+        """SELECT created_at, check_name, severity, status, observed, threshold, left(message, 250) AS message
+           FROM audit.dq_event WHERE pipeline = 'nfe' AND task_id = 'nfe07_gold' AND $__timeFilter(created_at)
+           ORDER BY (status = 'FAIL') DESC, created_at DESC LIMIT 100"""),
+        status_cols=("status", "severity"), units={"created_at": "dateTimeAsIso"}), 24, 7)
+    b.add(logs("Gold events (Loki)", '{job="lambda-pipelines", pipeline="nfe"} |~ "gold_scope|gold_done|nfe.gold_"'),
+          24, 7)
     return b.json()
