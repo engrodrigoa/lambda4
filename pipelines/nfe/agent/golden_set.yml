@@ -1,0 +1,90 @@
+# NF-e agent golden set (ADR 0015 §8). Requests in pt-BR, as the auditor writes them, with what must come back.
+#
+# The data is synthetic and changes with the lake, so cases name SLOTS that the gate fills from the gold with named
+# catalog queries (pipelines/nfe/agent/eval.py SLOTS). A slot that cannot be filled is a failed case, never a skip.
+#   {batch_most_findings} {batch_latest}   batch ids
+#   {note_with:B01} {note_clean}            access keys (a note with a current B01 finding; a note without findings)
+#   {month_single_batch} {month_most_at_stake}            YYYYMM ints (in params)
+#   {month_text:<slot>} {month_num:<slot>}                the same month as words ("outubro de 2026") / "10/2026"
+#   {gold_months}                                         every issue month in the gold (an indicator with no month)
+#
+# expect: intent, outcome (report | clarify | refused | delegated | out_of_scope), params (after resolution: the
+# latest batch or a month comes back as the batch id), reason (clarify / refused / delegated), seal (reports:
+# conferido or not). Every report must also pass the guards in its final text (0 unsourced numbers, 0 citations
+# outside the legal basis, 0 unknown rules) and rebuild to the same fact pack sha.
+version: 1
+cases:
+  # ------------------------------------------------------------------ audit_batch
+  - id: batch_by_id
+    request: "Audite o lote {batch_most_findings}"
+    expect: {intent: audit_batch, outcome: report, params: {batch_id: "{batch_most_findings}"}, seal: true}
+  - id: batch_latest
+    request: "Quero o relatório do último lote"
+    expect: {intent: audit_batch, outcome: report, params: {batch_id: "{batch_latest}"}, seal: true}
+  - id: batch_by_month_words
+    request: "Faça a auditoria do lote de {month_text:month_single_batch}"
+    expect: {intent: audit_batch, outcome: report, seal: true}
+  - id: batch_by_month_number
+    request: "audite o lote {month_num:month_single_batch}"
+    expect: {intent: audit_batch, outcome: report, seal: true}
+  - id: batch_unknown
+    request: "Audite o lote lote_19990101T000000__000000000000"
+    expect: {intent: audit_batch, outcome: clarify, reason: batch_not_in_gold}
+  - id: batch_month_not_in_gold
+    request: "audite o lote de janeiro de 2001"
+    expect: {intent: audit_batch, outcome: clarify, reason: month_not_in_gold}
+  - id: batch_not_named
+    request: "faça um resumo do lote"
+    expect: {intent: clarify, outcome: clarify, reason: batch_not_named}
+  # ------------------------------------------------------------------ explain_note
+  - id: note_with_b01
+    request: "Explique a nota {note_with:B01}"
+    expect: {intent: explain_note, outcome: report, params: {chave_acesso: "{note_with:B01}"}, seal: true}
+  - id: note_with_e01
+    request: "dossiê da NF-e {note_with:E01}"
+    expect: {intent: explain_note, outcome: report, params: {chave_acesso: "{note_with:E01}"}, seal: true}
+  - id: note_clean
+    request: "o que há de errado na nota {note_clean}?"
+    expect: {intent: explain_note, outcome: report, params: {chave_acesso: "{note_clean}"}, seal: true}
+  - id: note_unknown
+    request: "Explique a nota 52000000000000000000000000000000000000000000"
+    expect: {intent: explain_note, outcome: clarify, reason: note_not_in_gold}
+  - id: note_key_missing
+    request: "explique a nota do emitente que mais errou"
+    expect: {intent: clarify, outcome: clarify, reason: note_key_missing}
+  # ------------------------------------------------------------------ indicator
+  - id: indicator_code_month
+    request: "Quanto de imposto em risco por cClassTrib em {month_text:month_most_at_stake}?"
+    expect: {intent: indicator, outcome: report, seal: true,
+             params: {dimension: cclasstrib, months: ["{month_most_at_stake}"], metric: at_stake}}
+  - id: indicator_issuer_all
+    request: "ranking dos emitentes com mais imposto em risco"
+    expect: {intent: indicator, outcome: report, seal: true,
+             params: {dimension: emit_cnpj, months: "{gold_months}", metric: at_stake}}
+  - id: indicator_rule_count
+    request: "quantos achados por regra em {month_num:month_single_batch}?"
+    expect: {intent: indicator, outcome: report, seal: true,
+             params: {dimension: rule_id, months: ["{month_single_batch}"], metric: findings}}
+  - id: indicator_uf
+    request: "maiores UFs em risco"
+    expect: {intent: indicator, outcome: report, seal: true,
+             params: {dimension: emit_uf, months: "{gold_months}", metric: at_stake}}
+  - id: indicator_without_dimension
+    request: "quanto de imposto em risco em {month_text:month_most_at_stake}?"
+    expect: {intent: clarify, outcome: clarify, reason: indicator_without_dimension}
+  - id: indicator_month_not_in_gold
+    request: "ranking de cClassTrib em risco em março de 2001"
+    expect: {intent: indicator, outcome: clarify, reason: months_not_in_gold}
+  # ------------------------------------------------------------------ refused / delegated / out of scope
+  - id: notice_refused
+    request: "Gere a notificação de autorregularização do lote {batch_most_findings}"
+    expect: {intent: draft_notice, outcome: refused, reason: notice_needs_verdicts}
+  - id: law_delegated
+    request: "o que diz o art. 343 da LC 214?"
+    expect: {intent: law, outcome: delegated, reason: lc214_assistant}
+  - id: rtc_delegated
+    request: "o que é o cClassTrib 200038?"
+    expect: {intent: rtc, outcome: delegated, reason: lc214_assistant}
+  - id: out_of_scope
+    request: "qual a previsão do tempo para amanhã em Goiânia?"
+    expect: {intent: out_of_scope, outcome: out_of_scope, reason: not_an_audit_request}

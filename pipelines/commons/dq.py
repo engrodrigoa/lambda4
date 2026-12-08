@@ -137,6 +137,15 @@ SEVERITY: dict[str, Severity] = {
     "nfe.gold_serving_parity": Severity.BLOCK,          # Postgres serving copy != the Delta marts (rolled back)
     "nfe.gold_batch_unaudited": Severity.WARN,          # batch not audited at its current silver run: left out
     "nfe.gold_orphan_findings": Severity.WARN,          # current finding whose item is not in audited silver: left out
+    # NF-e bounded agent gate (milestone 5, ADR 0015 §8): the golden set through agent.answer(), LLM off and on
+    "nfe.agent_slots": Severity.BLOCK,                  # a golden slot the gold cannot fill (a failed case, no skip)
+    "nfe.agent_routing": Severity.BLOCK,                # intent / resolved params / reason differ from the golden set
+    "nfe.agent_outcome": Severity.BLOCK,                # outcome or seal differ from the golden set
+    "nfe.agent_unsourced": Severity.BLOCK,              # a final text with a number, citation or rule not in its facts
+    "nfe.agent_fact_pack_stable": Severity.BLOCK,       # the same request and gold gave another fact pack sha
+    "nfe.agent_llm_acceptance": Severity.BLOCK,         # LLM narratives accepted < baseline - tolerance (per model)
+    "nfe.agent_baseline_missing": Severity.WARN,        # no acceptance baseline for this model + prompt version
+    "nfe.agent_llm_unavailable": Severity.WARN,         # Ollama down / kill switch: only the template pass gated
 }
 
 
