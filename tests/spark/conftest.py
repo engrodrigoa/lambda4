@@ -50,3 +50,20 @@ def lake(tmp_path, monkeypatch, spark):
     # tables in deleted temp folders) and cached frames, or the driver heap fills up after ~40 tests
     spark.catalog.clearCache()
     spark._jvm.org.apache.spark.sql.delta.DeltaLog.clearCache()
+
+
+@pytest.fixture(scope="session")
+def rtc_snapshot():
+    """The real RTC as nfe05 reads it (one repeatable-read transaction), for the NF-e audit and gold tests; skipped
+    without the local Postgres (read-only)."""
+    try:
+        from pipelines.commons.pg import connect
+        from pipelines.nfe.nfe05_ref_sync import read_rtc
+
+        with connect() as conn:
+            version, tables = read_rtc(conn)
+    except Exception as exc:                                       # noqa: BLE001 - any connection problem
+        pytest.skip(f"local Postgres ref_rtc not available: {exc}")
+    if not tables["tributo_situacao_tributaria"][1]:
+        pytest.skip("ref_rtc has no tributo_situacao_tributaria rows")
+    return version, tables

@@ -238,6 +238,17 @@ Regra de acesso: sempre usar o IP/nome Tailscale, nunca o IP da LAN.
   260 findings, 233 authorizer gaps. Grafana `lambda4-nfe-audit` ("NF-e · Auditor L0/L1"). Tests:
   `tests/test_nfe_audit.py`, `tests/spark/test_nfe_audit.py` (real RTC snapshot from the local Postgres; simulated
   RTC v2/v3 re-audit, B02 on a synthetic annex closure).
+- Milestone 4 (2026-12-07, ADR 0012/0013 amendments): gold `pipelines/nfe/nfe07_gold.py` (+ `gold_model.py`,
+  `gold_recompute.py`) -> `nfe_gold.item_audit` / `note_audit` (partition `_issue_month`), `risk_issuer_month`,
+  `risk_rule_month`, `risk_code_month`, `audit_batch_index` (`conferido` = reconciled + audited + promoted + gold
+  reconciled), `gold_build` (last). Scope = issue months of audit runs not yet consumed (+ late cancellations), exit 99
+  when none; reads only findings of promoted rule sets (BLOCK). Item Δ = its lead finding's (largest |Δ|, no double
+  count); tax at stake = positive Δ on authorized notes. Before writing: reconcile silver = gold per month and every
+  Δ recomputed by `gold_recompute` (plain Decimal, imports nothing from the engine), both BLOCK. Postgres serving copy
+  schema `nfe_gold` (one transaction, parity BLOCK) for Grafana `lambda4-nfe-conformity` ("Auditor fiscal ·
+  Conformidade"); DAG `nfe_audit` step `gold` after the gate emits `NFE_GOLD`. Real lake: 25,770 items, 260 findings,
+  99 Δ recomputed / 0 mismatches, 3/3 batches conferido, R$ 971.91 at stake (B01, informational). Tests:
+  `tests/test_nfe_gold.py`, `tests/spark/test_nfe_gold.py` (`rtc_snapshot` fixture now in `tests/spark/conftest.py`).
 
 ## Model policy (set by the owner)
 - Use **Opus 5.5** to write/generate code (precision); **Sonnet 5.5** for general discussion and planning (token economy). Prioritize Opus 5.5 when in doubt about code correctness.
