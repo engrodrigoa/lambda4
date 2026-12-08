@@ -1,0 +1,13 @@
+# NF-e agent baseline (ADR 0015 §8): per model | prompt version, the share of golden reports whose LLM
+# narrative passed the guards without the template fallback. Written by
+# `python -m pipelines.nfe.agent.eval --write-baseline`. Review it like a label change: a lower
+# baseline accepts a worse writer. Gate: accepted may drop at most NFE_AGENT_TOLERANCE_CASES.
+baselines:
+  gemma4:26b-a4b-it-qat|c8d74465a4a5:
+    acceptance: 0.9091
+    accepted: 10
+    digest: 2dd70431afed
+    measured_at: '2026-12-08T02:22:22Z'
+    model: gemma4:26b-a4b-it-qat
+    prompt_version: c8d74465a4a5
+    reports: 11

@@ -249,6 +249,21 @@ Regra de acesso: sempre usar o IP/nome Tailscale, nunca o IP da LAN.
   Conformidade"); DAG `nfe_audit` step `gold` after the gate emits `NFE_GOLD`. Real lake: 25,770 items, 260 findings,
   99 Δ recomputed / 0 mismatches, 3/3 batches conferido, R$ 971.91 at stake (B01, informational). Tests:
   `tests/test_nfe_gold.py`, `tests/spark/test_nfe_gold.py` (`rtc_snapshot` fixture now in `tests/spark/conftest.py`).
+- Milestone 5 (2026-12-07, ADR 0015): bounded agent `pipelines/nfe/agent/` — `router` (rules, no LLM: audit_batch,
+  explain_note, indicator, draft_notice refused until verdicts, law/rtc delegated to the LC 214 assistant, clarify,
+  out_of_scope), `catalog` (named DuckDB queries over the Delta gold with per-parameter validators; fetch via Arrow, no
+  pytz), `legal` (rule grounds + RTC bridge -> `ai.lc214_dispositivo` text; `NoLegal` when Postgres is down),
+  `factpack` (canonical JSON sha; stale gold / empty gold refused, unknown batch/key/month -> clarify), `render`
+  (pt-BR tables + template narrative), `writer` (Ollama via lc06's client, JSON schema, `ai.llm_call` app `nfe_agent`;
+  `NFE_AGENT_LLM=off` kill switch, `NFE_AGENT_MODEL`, `NFE_AGENT_TIMEOUT_S`), `guards` (numbers / citations / rule ids /
+  claims about a rule;
+  one regeneration, then the template), seal + stamp, `store` (`ai.nfe_report`, `ai.nfe_agent_trace`,
+  `ai.nfe_agent_eval`, DDL from code). CLI `python -m pipelines.nfe.agent "audite o último lote" [--no-llm] [--json]`.
+  Gate `python -m pipelines.nfe.agent.eval [--no-llm] [--write-baseline]` over `golden_set.yml` (22 cases, slots filled
+  from the gold) + `agent_baseline.yml`; DAG `nfe_agent_eval` (Mon 07:30, paused, pool `lc214_llm`). Real lake:
+  33/33 green, LLM acceptance 10/11 (gemma4 26b, prompt c8d74465a4a5); a batch report takes 4-9 min on this CPU
+  (`NFE_AGENT_TIMEOUT_S` default 1200: the first call also loads the model). Tests:
+  `tests/test_nfe_agent.py`, `tests/spark/test_nfe_agent.py` (fake LLM).
 
 ## Model policy (set by the owner)
 - Use **Opus 5.5** to write/generate code (precision); **Sonnet 5.5** for general discussion and planning (token economy). Prioritize Opus 5.5 when in doubt about code correctness.
