@@ -32,8 +32,12 @@ from build_dashboards import (
 )
 
 TAGS = ["lambda4", "nfe", "auditor"]
-NFE_RUN_VAR = {**RUN_VAR, "query": "SELECT run_id FROM audit.pipeline_run WHERE pipeline = 'nfe' "
-                                   "ORDER BY started_at DESC LIMIT 100"}
+# Every NF-e DAG records pipeline = 'nfe'; the load board lists only runs with an ingest task, so an audit,
+# gold or agent-eval run never becomes its default run.
+INGEST_TASKS = "('nfe00_preflight', 'nfe01_claim', 'nfe02_bronze', 'nfe03_silver', 'nfe04_reconcile')"
+NFE_RUN_VAR = {**RUN_VAR, "query": "SELECT r.run_id FROM audit.pipeline_run r WHERE r.pipeline = 'nfe' "
+                                   "AND EXISTS (SELECT 1 FROM audit.task_run t WHERE t.run_id = r.run_id "
+                                   f"AND t.task_id IN {INGEST_TASKS}) ORDER BY r.started_at DESC LIMIT 100"}
 NFE_RUN_VAR["definition"] = NFE_RUN_VAR["query"]
 BATCH_EVENTS = "('batch_claimed', 'batch_custody', 'batch_bronze', 'batch_silver', 'batch_reconciled', " \
                "'batch_rejected', 'batch_redelivered')"

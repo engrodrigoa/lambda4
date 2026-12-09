@@ -29,8 +29,8 @@
         },
         "refresh": 2,
         "sort": 0,
-        "query": "SELECT run_id FROM audit.pipeline_run WHERE pipeline = 'nfe' ORDER BY started_at DESC LIMIT 100",
-        "definition": "SELECT run_id FROM audit.pipeline_run WHERE pipeline = 'nfe' ORDER BY started_at DESC LIMIT 100",
+        "query": "SELECT r.run_id FROM audit.pipeline_run r WHERE r.pipeline = 'nfe' AND EXISTS (SELECT 1 FROM audit.task_run t WHERE t.run_id = r.run_id AND t.task_id IN ('nfe00_preflight', 'nfe01_claim', 'nfe02_bronze', 'nfe03_silver', 'nfe04_reconcile')) ORDER BY r.started_at DESC LIMIT 100",
+        "definition": "SELECT r.run_id FROM audit.pipeline_run r WHERE r.pipeline = 'nfe' AND EXISTS (SELECT 1 FROM audit.task_run t WHERE t.run_id = r.run_id AND t.task_id IN ('nfe00_preflight', 'nfe01_claim', 'nfe02_bronze', 'nfe03_silver', 'nfe04_reconcile')) ORDER BY r.started_at DESC LIMIT 100",
         "includeAll": false,
         "multi": false,
         "current": {}
